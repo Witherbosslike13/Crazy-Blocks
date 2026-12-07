@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17251e">
+  <title>Bloques Salvajes — sandbox voxel online</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+</head>
+<body>
+  <main id="game">
+    <div id="world"></div>
+    <section class="hud">
+      <div class="brand"><span class="cube-icon">◆</span><div><strong>BLOQUES SALVAJES</strong><small>FRONTERA ABIERTA · ONLINE</small></div></div>
+      <div class="stats"><span id="health">♥ 100</span><span id="connection">● Solo</span></div>
+      <button id="controls-open" class="controls-open" type="button" aria-label="Cambiar controles" title="Cambiar controles">⚙</button>
+      <button id="multiplayer-open" class="multiplayer-open" type="button">Multijugador</button>
+      <div class="crosshair">+</div>
+      <div id="control-cluster" class="control-cluster">
+        <div id="weapon-status" class="weapon-status">Madera · 24</div>
+        <div class="hotbar" aria-label="Inventario rápido">
+          <span class="selected" data-slot="block"><small data-binding="block">1</small><b>▰</b><em id="selected-block-label">Madera</em></span>
+          <span data-slot="pistol"><small data-binding="pistol">2</small><b>⌑</b><em>Pistola</em></span>
+          <span data-slot="rifle"><small data-binding="rifle">3</small><b>╋</b><em>Rifle</em></span>
+          <span data-slot="shotgun"><small data-binding="shotgun">4</small><b>▤</b><em>Escopeta</em></span>
+          <span data-slot="smg"><small data-binding="smg">5</small><b>≋</b><em>Subfusil</em></span>
+          <span data-slot="sniper"><small data-binding="sniper">6</small><b>⊕</b><em>Precisión</em></span>
+        </div>
+      </div>
+      <div id="minimap-wrapper" class="minimap-wrapper">
+        <span>MAPA DEL TERRENO</span>
+        <canvas id="minimap" width="192" height="192" aria-label="Minimapa"></canvas>
+      </div>
+      <div id="touch-controls" class="touch-controls hidden" aria-label="Controles táctiles">
+        <div id="move-pad" class="move-pad" aria-label="Movimiento">
+          <div id="move-knob" class="move-knob"></div>
+        </div>
+        <div class="touch-actions">
+          <button type="button" data-touch="inventory" aria-label="Abrir inventario">▤</button>
+          <button type="button" data-touch="jump" aria-label="Saltar">↑</button>
+          <button type="button" data-touch="fire" aria-label="Disparar">●</button>
+          <button type="button" data-touch="break" aria-label="Romper bloque">⛏</button>
+          <button type="button" data-touch="place" aria-label="Colocar bloque">＋</button>
+          <button type="button" data-touch="reload" aria-label="Recargar">↻</button>
+          <button type="button" data-touch="melee" aria-label="Golpe cuerpo a cuerpo">✦</button>
+        </div>
+      </div>
+    </section>
+    <section id="welcome" class="panel">
+      <div class="eyebrow">MUNDO ABIERTO · 3D · SIN DESCARGAS</div>
+      <h1>Tu mundo.<br><em>Tus reglas.</em></h1>
+      <p id="welcome-description">Explora un mundo procedural por chunks, construye, crea herramientas y combate. El mundo admite dimensiones de hasta 512×512×512.</p>
+      <label class="world-size-setting" for="world-size">Tamaño del mundo
+        <select id="world-size">
+          <option value="128">128 × 64 × 128 · recomendado</option>
+          <option value="256">256 × 128 × 256</option>
+          <option value="512">512 × 512 × 512 · máximo</option>
+        </select>
+      </label>
+      <button id="play">Entrar al mundo <span>→</span></button>
+      <button id="welcome-multiplayer" class="welcome-multiplayer" type="button">Crear o unirse online</button>
+      <p class="menu-help">Cambia teclas desde ⚙ en cualquier momento. Las preferencias se guardan en este navegador.</p>
+      <div class="skin-settings menu-skin-settings">
+        <h3>Tu skin</h3>
+        <img id="skin-preview" alt="Vista previa de tu skin" hidden>
+        <label for="skin-file">Elegir skin PNG (64×64 o 64×32)</label>
+        <input id="skin-file" type="file" accept="image/png,.png">
+        <button id="skin-reset" type="button">Usar skin predeterminada</button>
+        <p class="menu-help">Se guarda solo en este navegador.</p>
+      </div>
+      <footer>Chunks procedurales · las invitaciones también están disponibles durante la partida</footer>
+    </section>
+    <section id="death-panel" class="panel death-panel hidden" aria-label="Has muerto">
+      <div class="eyebrow">FIN DE LA PARTIDA</div>
+      <h2>Has caído</h2>
+      <p>Vuelve al mundo para seguir explorando y construyendo.</p>
+      <button id="respawn" type="button">Reaparecer</button>
+    </section>
+    <section id="multiplayer-panel" class="panel multiplayer-panel hidden" aria-label="Multijugador">
+      <div class="eyebrow">JUEGO ENTRE NAVEGADORES</div>
+      <h2 id="multiplayer-title">Partida online</h2>
+      <p id="multiplayer-help" class="menu-help">El relay de Cloudflare conecta la sala y admite hasta 16 jugadores.</p>
+      <div class="peer-controls">
+        <div id="network-mode-setting" class="network-mode-setting">
+          <label for="network-mode">Modo de conexión:</label>
+          <select id="network-mode">
+            <option value="relay">Online con relay · hasta 16 jugadores</option>
+            <option value="p2p">P2P directo · 2 jugadores</option>
+          </select>
+        </div>
+        <div class="peer-actions"><button id="create-room" type="button">Crear sala online</button><button id="join-room" type="button">Unirse online</button></div>
+        <label id="invite-code-label" for="invite-code">Código de invitación (8 caracteres):</label>
+        <input id="invite-code" type="text" maxlength="8" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="ABCD2345">
+        <button id="copy-code" type="button">Copiar código</button>
+        <div id="signaling-settings" class="signaling-settings">
+          <label for="signaling-url">URL del Worker de Cloudflare:</label>
+          <input id="signaling-url" type="url" autocomplete="url" placeholder="https://tu-worker.tu-cuenta.workers.dev">
+          <button id="save-signaling-url" type="button">Guardar URL</button>
+        </div>
+        <button id="multiplayer-disconnect" type="button">Desconectar partida actual</button>
+        <p id="signaling-help">Configura la URL del Worker una vez en cada navegador. El código expira a los 10 minutos; el relay retransmite la partida.</p>
+      </div>
+      <button id="multiplayer-close" class="panel-close" type="button">Volver</button>
+    </section>
+    <section id="controls-panel" class="panel controls-panel hidden" aria-label="Cambiar controles">
+      <div class="eyebrow">AJUSTES DE JUEGO</div>
+      <h2>Controles</h2>
+      <p class="menu-help">Pulsa un botón y luego la tecla que quieres asignar.</p>
+      <div id="binding-list" class="binding-list"></div>
+      <label class="map-toggle"><input id="minimap-toggle" type="checkbox" checked> Mostrar minimapa</label>
+      <div class="settings-actions">
+        <button id="controls-reset" type="button">Restaurar por defecto</button>
+        <button id="controls-close" type="button">Listo</button>
+      </div>
+      <p class="menu-help">Romper: clic izq. en modo bloques · construir: clic der. · disparar: clic izq. con un arma</p>
+    </section>
+    <section id="inventory-panel" class="panel inventory-panel hidden" aria-label="Inventario y creación">
+      <div class="eyebrow">SUPERVIVENCIA</div>
+      <h2>Inventario y creación</h2>
+      <p id="crafting-status" class="menu-help">Las herramientas y armas se crean junto a una mesa de creación.</p>
+      <div id="resource-list" class="resource-list"></div>
+      <div id="craft-list" class="craft-list"></div>
+      <h3 class="inventory-heading">Bloques</h3>
+      <p class="menu-help">Elige el bloque que quieres colocar. Las cajas de munición se recogen al acercarte.</p>
+      <div id="inventory-list" class="inventory-list"></div>
+      <button id="inventory-close" class="panel-close" type="button">Volver al mundo</button>
+    </section>
+    <div id="notice" role="status"></div>
+  </main>
+  <script src="game.js"></script>
+  <script src="classes.js"></script>
+  <script>
+    const worldSizes = { "128": [128, 64, 128], "256": [256, 128, 256], "512": [512, 512, 512] };
+    const selectedWorld = new URLSearchParams(location.search).get("world") || "128";
+    const dimensions = worldSizes[selectedWorld] || worldSizes["128"];
+    document.querySelector("#world-size").value = worldSizes[selectedWorld] ? selectedWorld : "128";
+    window.voxelConfigureWorld(...dimensions);
+    window.main([]);
+  </script>
+</body>
+</html>

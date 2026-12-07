@@ -1,0 +1,8 @@
+{
+  "name": "bloques-salvajes-signaling",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
