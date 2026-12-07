@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17251e">
+  <title>Bloques Salvajes — mundo voxel P2P</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+</head>
+<body>
+  <main id="game">
+    <div id="world"></div>
+    <section class="hud">
+      <div class="brand"><span class="cube-icon">◆</span><div><strong>BLOQUES SALVAJES</strong><small>FRONTERA ABIERTA · P2P</small></div></div>
+      <div class="stats"><span id="health">♥ 100</span><span id="connection">● Solo</span></div>
+      <button id="controls-open" class="controls-open" type="button" aria-label="Cambiar controles" title="Cambiar controles">⚙</button>
+      <button id="multiplayer-open" class="multiplayer-open" type="button">Multijugador P2P</button>
+      <div class="crosshair">+</div>
+      <div id="control-cluster" class="control-cluster">
+        <div id="hint" class="hint">WASD configurables · E inventario · Espacio saltar · ratón mirar</div>
+        <div id="weapon-status" class="weapon-status">Madera · 24</div>
+        <div class="hotbar">
+          <span class="selected" data-slot="block"><small data-binding="block">1</small><b>▰</b><em id="selected-block-label">Madera</em></span>
+          <span data-slot="pistol"><small data-binding="pistol">2</small><b>⌑</b><em>Pistola</em></span>
+          <span data-slot="rifle"><small data-binding="rifle">3</small><b>╋</b><em>Rifle</em></span>
+          <span data-slot="shotgun"><small data-binding="shotgun">4</small><b>▤</b><em>Escopeta</em></span>
+        </div>
+      </div>
+      <button id="controls-reveal" class="controls-reveal hidden" type="button">Mostrar controles</button>
+      <div id="minimap-wrapper" class="minimap-wrapper">
+        <span>MAPA DEL TERRENO</span>
+        <canvas id="minimap" width="192" height="192" aria-label="Minimapa"></canvas>
+      </div>
+    </section>
+    <section id="welcome" class="panel">
+      <div class="eyebrow">MUNDO ABIERTO · 3D · SIN DESCARGAS</div>
+      <h1>Tu mundo.<br><em>Tus reglas.</em></h1>
+      <p>Explora un territorio procedural, construye, salta y combate con tres armas. Invita a otra persona con una conexión directa entre navegadores.</p>
+      <button id="play">Entrar al mundo <span>→</span></button>
+      <button id="welcome-multiplayer" class="welcome-multiplayer" type="button">Crear o unirse a partida P2P</button>
+      <p class="menu-help">Cambia teclas desde ⚙ en cualquier momento. Las preferencias se guardan en este navegador.</p>
+      <footer>Mundo procedural 96 × 96 · las invitaciones también están disponibles durante la partida</footer>
+    </section>
+    <section id="multiplayer-panel" class="panel multiplayer-panel hidden" aria-label="Multijugador P2P">
+      <div class="eyebrow">JUEGO ENTRE NAVEGADORES</div>
+      <h2>Partida P2P</h2>
+      <p class="menu-help">Puedes crear una invitación antes o durante la partida. Para unirse tarde, el anfitrión comparte una invitación nueva y su mundo construido se sincroniza al conectar.</p>
+      <div class="peer-controls">
+        <div class="peer-actions"><button id="create-room" type="button">Crear código</button><button id="join-room" type="button">Unirse con código</button></div>
+        <label for="invite-code">Código de invitación (8 caracteres):</label>
+        <input id="invite-code" type="text" maxlength="8" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="ABCD2345">
+        <button id="copy-code" type="button">Copiar código</button>
+        <label for="signaling-url">URL del Worker de señalización:</label>
+        <input id="signaling-url" type="url" autocomplete="url" placeholder="https://tu-worker.tu-cuenta.workers.dev">
+        <button id="save-signaling-url" type="button">Guardar URL</button>
+        <button id="multiplayer-disconnect" type="button">Desconectar partida actual</button>
+        <p id="signaling-help">Configura la URL del Worker una vez en cada navegador. El código expira a los 10 minutos; después la partida sigue P2P sin relay de juego.</p>
+      </div>
+      <button id="multiplayer-close" class="panel-close" type="button">Volver</button>
+    </section>
+    <section id="controls-panel" class="panel controls-panel hidden" aria-label="Cambiar controles">
+      <div class="eyebrow">AJUSTES DE JUEGO</div>
+      <h2>Controles</h2>
+      <p class="menu-help">Pulsa un botón y luego la tecla que quieres asignar.</p>
+      <div id="binding-list" class="binding-list"></div>
+      <label class="map-toggle"><input id="minimap-toggle" type="checkbox" checked> Mostrar minimapa</label>
+      <div class="settings-actions">
+        <button id="controls-reset" type="button">Restaurar por defecto</button>
+        <button id="controls-close" type="button">Listo</button>
+      </div>
+      <p class="menu-help">Romper: clic izq. en modo bloques · construir: clic der. · disparar: clic izq. con un arma</p>
+      <div class="skin-settings">
+        <h3>Skin del jugador</h3>
+        <img id="skin-preview" alt="Vista previa de tu skin" hidden>
+        <label for="skin-file">Importar skin PNG (64×64 o 64×32)</label>
+        <input id="skin-file" type="file" accept="image/png,.png">
+        <button id="skin-reset" type="button">Usar skin predeterminada</button>
+        <p class="menu-help">Se guarda solo en este navegador y se comparte con tu rival al conectar.</p>
+      </div>
+    </section>
+    <section id="inventory-panel" class="panel inventory-panel hidden" aria-label="Inventario de bloques">
+      <div class="eyebrow">CONSTRUCCIÓN</div>
+      <h2>Inventario</h2>
+      <p class="menu-help">Añade bloques al inventario o elige cuál colocar. Se consume uno por bloque construido.</p>
+      <div id="inventory-list" class="inventory-list"></div>
+      <button id="inventory-close" class="panel-close" type="button">Volver al mundo</button>
+    </section>
+    <div id="notice" role="status"></div>
+  </main>
+  <script src="game.js"></script>
+  <script src="classes.js"></script>
+  <script>window.main([]);</script>
+</body>
+</html>
