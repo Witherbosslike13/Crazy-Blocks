@@ -1039,7 +1039,7 @@
 
   document.addEventListener("mousemove", event => {
     if (document.pointerLockElement !== world) return;
-    yaw -= event.movementX * 0.0022;
+     yaw -= event.movementX * 0.0022;
     pitch = Math.max(-1.35, Math.min(1.35, pitch - event.movementY * 0.0022));
   });
 
