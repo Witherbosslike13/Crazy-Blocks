@@ -205,3 +205,14 @@ footer{margin-top:16px;color:#8f9b90;text-align:center;font-size:10px}
 .multiplayer-dock .panel-close{margin-top:8px}
 .multiplayer-open{right:82px}
 @media(max-width:800px){.multiplayer-dock{right:8px;top:104px;width:min(290px,calc(100vw - 16px));max-height:52vh;padding:12px;z-index:8}.multiplayer-dock h2{font-size:18px}.multiplayer-open{top:60px;right:58px}}
+
+/* Utility consumables are independent from the five customizable equipment slots. */
+.utility-items{position:absolute;left:18px;top:116px;display:grid;gap:7px;pointer-events:auto}
+.utility-items button{position:relative;display:grid;grid-template-columns:28px 1fr auto;align-items:center;gap:7px;min-width:142px;padding:7px 9px;border:1px solid #e1ead155;border-radius:7px;background:#17251edb;color:#eff5e9;text-align:left;cursor:pointer;box-shadow:0 3px 12px #0005}
+.utility-items b{color:#d9edb6;font-size:17px;text-align:center}.utility-items span{font:10px "DM Sans",sans-serif}.utility-items i{color:#f3d883;font:normal 10px "DM Mono",monospace}
+.quickbar{gap:5px}.quick-slot{flex:0 0 64px;width:64px}.quick-slot.empty{border-style:dashed;background:#101813aa;color:#9ba797;box-shadow:none}.quick-slot.empty b{color:#889889}.quick-slot:not(.empty){border-color:#cce5a48a}
+@media(max-width:700px){.utility-items{left:8px;top:100px;gap:4px}.utility-items button{grid-template-columns:22px 1fr auto;min-width:110px;padding:5px 6px;gap:4px}.utility-items b{font-size:14px}.utility-items span,.utility-items i{font-size:8px}.quickbar{gap:3px}.quick-slot{flex:0 0 51px;width:51px}}
+/* Keep multiplayer tools docked opposite the customizable hotbar. */
+.multiplayer-dock{top:auto;right:14px;bottom:14px;left:auto;transform:none;width:min(330px,calc(100vw - 28px));max-height:min(52vh,460px)}
+@media(max-width:800px){.multiplayer-dock{top:auto;right:8px;bottom:8px;left:auto;max-height:42vh;width:min(290px,calc(100vw - 16px))}}
+@media(max-width:700px){.control-cluster{left:10px;bottom:10px;transform:none}.move-pad{bottom:142px}}

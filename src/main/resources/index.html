@@ -15,27 +15,21 @@
       <div class="brand"><span class="cube-icon">◆</span><div><strong>BLOQUES SALVAJES</strong><small>FRONTERA ABIERTA · ONLINE</small></div></div>
       <div class="stats"><span id="health">♥ 100</span><span id="fps">0 FPS</span><span id="connection">● Solo</span></div>
       <div class="survival-stats" aria-label="Estado de supervivencia"><span id="hunger-stat">Hambre 100%</span><span id="thirst-stat">Sed 100%</span><span id="armor-stat">Armadura 0</span><span id="fuel-status">Gasolina 0</span><button id="vehicle-toggle" type="button">Vehículo: fuera</button></div>
+      <div id="utility-items" class="utility-items" aria-label="Utilidades rápidas">
+        <button id="utility-medkit" type="button" aria-label="Usar botiquín con G"><b>✚</b><span>Botiquín</span><i id="utility-medkit-count">0</i></button>
+        <button id="utility-grenade" type="button" aria-label="Lanzar granada"><b>◉</b><span>Granadas</span><i id="utility-grenade-count">0</i></button>
+      </div>
       <button id="controls-open" class="controls-open" type="button" aria-label="Cambiar controles" title="Cambiar controles">⚙</button>
       <button id="multiplayer-open" class="multiplayer-open" type="button">Multijugador</button>
       <div class="crosshair">+</div>
       <div id="control-cluster" class="control-cluster">
         <div id="weapon-status" class="weapon-status">Inventario vacío</div>
-        <div id="quickbar" class="quickbar" aria-label="Selección rápida: cinco espacios">
-          <button type="button" data-quick-slot="0" class="quick-slot" aria-label="Espacio configurable">
-            <small>1</small><b>＋</b><em>Asignar objeto</em>
-          </button>
-          <button type="button" data-quick-slot="1" class="quick-slot" aria-label="Botiquines, tecla 2">
-            <small>2 · G</small><b>✚</b><em>Botiquín</em><i data-quick-count="medkit">0</i>
-          </button>
-          <button type="button" data-quick-slot="2" class="quick-slot" aria-label="Granadas, tecla 3">
-            <small>3</small><b>◉</b><em>Granadas</em><i data-quick-count="grenade">0</i>
-          </button>
-          <button type="button" data-quick-slot="3" class="quick-slot" aria-label="Cuerpo a cuerpo, tecla 4">
-            <small>4</small><b>⚔</b><em>Cuerpo a cuerpo</em>
-          </button>
-          <button type="button" data-quick-slot="4" class="quick-slot" aria-label="Armadura, tecla 5">
-            <small>5</small><b>▣</b><em>Armadura</em>
-          </button>
+        <div id="quickbar" class="quickbar" aria-label="Cinco espacios rápidos personalizados">
+          <button type="button" data-quick-slot="0" class="quick-slot" aria-label="Espacio personalizado 1"><small>1</small><b>＋</b><em>Vacío</em></button>
+          <button type="button" data-quick-slot="1" class="quick-slot" aria-label="Espacio personalizado 2"><small>2</small><b>＋</b><em>Vacío</em></button>
+          <button type="button" data-quick-slot="2" class="quick-slot" aria-label="Espacio personalizado 3"><small>3</small><b>＋</b><em>Vacío</em></button>
+          <button type="button" data-quick-slot="3" class="quick-slot" aria-label="Espacio personalizado 4"><small>4</small><b>＋</b><em>Vacío</em></button>
+          <button type="button" data-quick-slot="4" class="quick-slot" aria-label="Espacio personalizado 5"><small>5</small><b>＋</b><em>Vacío</em></button>
         </div>
         <div class="legacy-hotbar" aria-hidden="true">
           <span class="selected" data-slot="block" hidden><small data-binding="block">1</small><b>·</b><em id="selected-block-label">Vacío</em></span>
@@ -56,8 +50,6 @@
         </div>
         <div class="touch-actions">
           <button type="button" data-touch="inventory" aria-label="Abrir inventario">▤</button>
-          <button type="button" data-touch="medkit" aria-label="Usar botiquín">✚</button>
-          <button type="button" data-touch="grenade" aria-label="Lanzar granada">◉</button>
           <button type="button" data-touch="jump" aria-label="Saltar">↑</button>
           <button type="button" data-touch="fire" aria-label="Disparar">●</button>
           <button type="button" data-touch="aim" aria-label="Apuntar">⌖</button>
@@ -203,5 +195,5 @@
     window.voxelConfigureWorld(...dimensions);
     window.main([]);
   </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6769c591ff8af00',t:'MTc5Njg0NjU4MA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6769c591ff8af00',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</body>
 </html>
