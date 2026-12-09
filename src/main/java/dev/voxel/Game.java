@@ -431,8 +431,9 @@ public final class Game {
     private static final class Drop {
         private final int id;
         private final double x;
-        private final double y;
+        private double y;
         private final double z;
+        private double velocityY;
         private final int type;
         private final int amount;
 
@@ -509,6 +510,34 @@ public final class Game {
                 chunkRevision++;
             } else {
                 stack.bottomY = nextY;
+            }
+        }
+    }
+
+    private static void updateDropPhysics(double dt) {
+        for (Drop drop : drops.values()) {
+            int bx = (int) Math.floor(drop.x);
+            int bz = (int) Math.floor(drop.z);
+            int supportY = -1;
+            for (int by = Math.min(worldHeight - 1, (int) Math.floor(drop.y) - 1); by >= 0; by--) {
+                if (getBlock(bx, by, bz) != AIR) {
+                    supportY = by;
+                    break;
+                }
+            }
+            double restingY = Math.max(0.28, supportY + 1.28);
+            if (drop.y <= restingY && drop.velocityY <= 0) {
+                drop.y = restingY;
+                drop.velocityY = 0;
+                continue;
+            }
+            drop.velocityY -= 24.0 * dt;
+            double nextY = drop.y + drop.velocityY * dt;
+            if (nextY <= restingY) {
+                drop.y = restingY;
+                drop.velocityY = 0;
+            } else {
+                drop.y = nextY;
             }
         }
     }
@@ -615,6 +644,7 @@ public final class Game {
             jumpWasDown = false;
         }
         updateFallingStacks(dt);
+        updateDropPhysics(dt);
         return "{\"x\":" + x + ",\"y\":" + y + ",\"z\":" + z
                 + ",\"yaw\":" + yaw + ",\"health\":" + health + "}";
     }

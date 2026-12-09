@@ -290,10 +290,10 @@
       emissive: name === "crystal" ? 0x167487 : 0x000000,
       emissiveIntensity: name === "crystal" ? 0.38 : 0,
       roughness: 1,
-      transparent: name === "leaves" || name === "glass",
-      opacity: name === "leaves" ? 0.78 : name === "glass" ? 0.42 : 1,
-      alphaTest: name === "leaves" ? 0.08 : 0,
-      depthWrite: name !== "leaves" && name !== "glass"
+      transparent: name === "glass",
+      opacity: name === "glass" ? 0.42 : 1,
+      alphaTest: name === "leaves" ? 0.28 : 0,
+      depthWrite: name !== "glass"
     });
     if (texturePaths[name]) {
       textureLoader.load(texturePaths[name], texture => {
@@ -513,6 +513,8 @@
   }
 
   function renderDrops() {
+    const previousCreatedAt = new Map(Array.from(dropMeshes.entries(),
+      ([key, group]) => [key, group.userData.createdAt]));
     dropGroup.clear();
     dropMeshes.clear();
     const clusters = [];
@@ -568,7 +570,7 @@
       group.userData.drops = cluster.items;
       group.userData.baseY = cluster.y;
       group.userData.seed = cluster.key;
-      group.userData.createdAt = performance.now();
+      group.userData.createdAt = previousCreatedAt.get(cluster.key) ?? performance.now();
       dropMeshes.set(cluster.key, group);
       dropGroup.add(group);
     });
@@ -2652,7 +2654,6 @@
     updateBreakAnimation(dt);
     dropMeshes.forEach(mesh => {
       mesh.rotation.y += dt * 0.9;
-      mesh.position.y = mesh.userData.baseY + Math.sin(now * 0.003 + mesh.userData.seed) * 0.07;
     });
     remotePlayers.forEach(avatar => {
       if (!avatar.visible || !avatar.userData.targetPosition) return;
@@ -2664,6 +2665,7 @@
     });
     state = JSON.parse(window.voxelTick(dt, inputMask(), yaw));
     renderWorld();
+    renderDrops();
     renderFallingBlocks(dt);
     look();
     camera.position.set(state.x, state.y, state.z);
