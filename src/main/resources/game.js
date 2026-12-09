@@ -781,6 +781,7 @@
   const quickbar = document.querySelector("#quickbar");
   const inventoryCapacity = document.querySelector("#inventory-capacity");
   const inventoryOverflow = document.querySelector("#inventory-overflow");
+  const recipeDiscovery = document.querySelector("#recipe-discovery");
   const deathPanel = document.querySelector("#death-panel");
   const inviteCodeInput = document.querySelector("#invite-code");
   const signalingUrlInput = document.querySelector("#signaling-url");
@@ -1348,7 +1349,9 @@
       : "Coloca una mesa de creación y acércate para fabricar herramientas y armas.";
     drawInventoryAvatar();
     craftList.replaceChildren();
-    craftRecipes.forEach(recipe => {
+    const discoveredRecipes = craftRecipes.filter(recipe => window.voxelRecipeDiscovered(recipe.id));
+    recipeDiscovery.textContent = `${discoveredRecipes.length} de ${craftRecipes.length} recetas descubiertas · encuentra materiales o botín para revelar más`;
+    discoveredRecipes.forEach(recipe => {
       if (query && !`${recipe.name} ${recipe.cost}`.toLocaleLowerCase("es").includes(query)) return;
       const row = document.createElement("div");
       row.className = "craft-row";
@@ -1386,7 +1389,9 @@
       row.append(description, craft);
       craftList.appendChild(row);
     });
-    updateCraftPreview(craftRecipes.find(recipe => recipe.id === selectedRecipeId) || craftRecipes[0]);
+    const currentRecipe = discoveredRecipes.find(recipe => recipe.id === selectedRecipeId)
+      || discoveredRecipes[0];
+    updateCraftPreview(currentRecipe);
     inventoryList.replaceChildren();
     const entries = blockTypes.filter(block => counts[block.id] > 0).map(block => ({
       key: `block-${block.id}`, name: block.name, icon: block.icon,
@@ -2425,11 +2430,10 @@
     multiplayerReturnToWelcome = !welcome.classList.contains("hidden");
     welcome.classList.add("hidden");
     document.exitPointerLock();
-    document.querySelector("#multiplayer-panel").classList.remove("hidden");
+    document.querySelector("#multiplayer-panel").scrollIntoView({ block: "nearest" });
   }
 
   function closeMultiplayer() {
-    document.querySelector("#multiplayer-panel").classList.add("hidden");
     if (multiplayerReturnToWelcome) welcome.classList.remove("hidden");
     else if (hasEnteredGame) lockPointer();
   }
@@ -2451,7 +2455,6 @@
   function openInventory() {
     if (!hasEnteredGame) return;
     welcome.classList.add("hidden");
-    document.querySelector("#multiplayer-panel").classList.add("hidden");
     controlsPanel.classList.add("hidden");
     document.exitPointerLock();
     keys.clear();
@@ -2468,10 +2471,9 @@
 
   function showControls() {
     controlsReturnToWelcome = !welcome.classList.contains("hidden");
-    controlsReturnToMultiplayer = !document.querySelector("#multiplayer-panel").classList.contains("hidden");
-    controlsReturnToGame = hasEnteredGame && !controlsReturnToWelcome && !controlsReturnToMultiplayer;
+    controlsReturnToMultiplayer = false;
+    controlsReturnToGame = hasEnteredGame && !controlsReturnToWelcome;
     welcome.classList.add("hidden");
-    document.querySelector("#multiplayer-panel").classList.add("hidden");
     document.exitPointerLock();
     controlsPanel.classList.remove("hidden");
     renderBindings();
@@ -2480,7 +2482,6 @@
   function closeControls() {
     controlsPanel.classList.add("hidden");
     if (controlsReturnToWelcome) welcome.classList.remove("hidden");
-    else if (controlsReturnToMultiplayer) document.querySelector("#multiplayer-panel").classList.remove("hidden");
     else if (controlsReturnToGame) lockPointer();
   }
 
@@ -2817,6 +2818,8 @@
     if (!inventoryPanel.classList.contains("hidden")) renderInventory();
   });
   networkModeSelect.addEventListener("change", updateNetworkModeUi);
+  document.querySelector("#multiplayer-panel").addEventListener("mousedown", event => event.stopPropagation());
+  document.querySelector("#multiplayer-open").addEventListener("mousedown", event => event.stopPropagation());
   document.querySelector("#multiplayer-open").addEventListener("click", openMultiplayer);
   document.querySelector("#welcome-multiplayer").addEventListener("click", openMultiplayer);
   document.querySelector("#multiplayer-close").addEventListener("click", closeMultiplayer);
@@ -2886,14 +2889,9 @@
       closeControls();
       return;
     }
-    if (event.code === "Escape" && !document.querySelector("#multiplayer-panel").classList.contains("hidden")) {
-      closeMultiplayer();
-      return;
-    }
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement ||
         event.target instanceof HTMLSelectElement) return;
-    if (!hasEnteredGame || state.health <= 0 || !controlsPanel.classList.contains("hidden") ||
-        !document.querySelector("#multiplayer-panel").classList.contains("hidden")) return;
+    if (!hasEnteredGame || state.health <= 0 || !controlsPanel.classList.contains("hidden")) return;
     const action = findAction(event.code);
     if (!action) return;
     if (["forward", "backward", "left", "right", "jump", "sprint"].includes(action)) {

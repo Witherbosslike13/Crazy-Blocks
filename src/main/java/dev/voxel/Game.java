@@ -57,6 +57,7 @@ public final class Game {
     private static final int[] inventory = new int[24];
     private static final int[] resources = new int[6];
     private static final boolean[] crafted = new boolean[32];
+    private static final boolean[] discoveredRecipes = new boolean[32];
     private static int selectedPickaxe;
     private static int selectedArmor;
     private static final StringBuilder editHistory = new StringBuilder("[");
@@ -87,6 +88,68 @@ public final class Game {
     private static double starvationClock;
 
     private Game() { }
+
+    static {
+        discoveredRecipes[1] = true;
+    }
+
+    private static void updateRecipeDiscovery() {
+        boolean wood = inventory[WOOD] > 0 || inventory[PLANKS] > 0;
+        boolean stone = inventory[STONE] > 0 || inventory[COBBLESTONE] > 0;
+        boolean iron = resources[0] > 0;
+        boolean copper = resources[1] > 0;
+        boolean coal = resources[2] > 0;
+        boolean uranium = resources[5] > 0;
+        for (int recipe = 1; recipe < discoveredRecipes.length; recipe++) {
+            if (crafted[recipe]) discoveredRecipes[recipe] = true;
+        }
+        if (wood) {
+            discoveredRecipes[8] = true;
+            discoveredRecipes[14] = true;
+            discoveredRecipes[19] = true;
+            discoveredRecipes[21] = true;
+            discoveredRecipes[23] = true;
+            discoveredRecipes[26] = true;
+        }
+        if (stone) {
+            discoveredRecipes[9] = true;
+            discoveredRecipes[10] = true;
+            discoveredRecipes[15] = true;
+            discoveredRecipes[20] = true;
+            discoveredRecipes[22] = true;
+            discoveredRecipes[24] = true;
+            discoveredRecipes[27] = true;
+        }
+        if (iron) {
+            discoveredRecipes[2] = true;
+            discoveredRecipes[3] = true;
+            discoveredRecipes[4] = true;
+            discoveredRecipes[25] = true;
+            discoveredRecipes[28] = true;
+            discoveredRecipes[30] = true;
+        }
+        if (copper) {
+            discoveredRecipes[5] = true;
+            discoveredRecipes[6] = true;
+            discoveredRecipes[7] = true;
+            discoveredRecipes[12] = true;
+            discoveredRecipes[13] = true;
+            discoveredRecipes[16] = true;
+            discoveredRecipes[17] = true;
+            discoveredRecipes[18] = true;
+            discoveredRecipes[29] = true;
+        }
+        if (coal) { discoveredRecipes[10] = true; discoveredRecipes[11] = true; }
+        if (inventory[SAND] > 0) discoveredRecipes[11] = true;
+        if (uranium) discoveredRecipes[31] = true;
+    }
+
+    @JSExport
+    public static boolean voxelRecipeDiscovered(int recipe) {
+        if (recipe < 1 || recipe >= discoveredRecipes.length) return false;
+        updateRecipeDiscovery();
+        return discoveredRecipes[recipe];
+    }
 
     @JSExport
     public static void voxelConfigureWorld(int width, int height, int depth) {
@@ -218,10 +281,10 @@ public final class Game {
     }
 
     private static void generateCityInChunk(Chunk chunk, int startX, int startZ, int endX, int endZ) {
-        int cityMinX = worldWidth / 2 - 36;
-        int cityMinZ = worldDepth / 2 - 36;
-        for (int bx = Math.max(startX, cityMinX); bx < Math.min(endX, cityMinX + 72); bx++) {
-            for (int bz = Math.max(startZ, cityMinZ); bz < Math.min(endZ, cityMinZ + 72); bz++) {
+        int cityMinX = worldWidth / 2 - 54;
+        int cityMinZ = worldDepth / 2 - 54;
+        for (int bx = Math.max(startX, cityMinX); bx < Math.min(endX, cityMinX + 108); bx++) {
+            for (int bz = Math.max(startZ, cityMinZ); bz < Math.min(endZ, cityMinZ + 108); bz++) {
                 int relX = bx - cityMinX;
                 int relZ = bz - cityMinZ;
                 int cellX = relX / 18;
@@ -229,7 +292,7 @@ public final class Game {
                 int localX = relX % 18;
                 int localZ = relZ % 18;
                 int cellSeed = cellX * 37 + cellZ * 71 + 19;
-                if ((cellSeed & 3) == 0 || localX < 4 || localX > 13 || localZ < 4 || localZ > 13) continue;
+                if ((cellSeed & 7) != 3 || localX < 4 || localX > 13 || localZ < 4 || localZ > 13) continue;
                 int centerX = cityMinX + cellX * 18 + 9;
                 int centerZ = cityMinZ + cellZ * 18 + 9;
                 int baseY = terrainHeight(centerX, centerZ) + 1;
@@ -242,9 +305,9 @@ public final class Game {
                 if (localX == 8 && localZ == 8 && cellSeed % 5 != 0) {
                     int pickupId = worldWidth * worldDepth + cellX * 16 + cellZ;
                     if (!collectedPickups.contains(pickupId) && !pickups.containsKey(pickupId)) {
-                        int lootRoll = Math.abs(cellSeed) % 8;
-                        int weapon = lootRoll == 0 ? 7 : lootRoll == 1 ? 6 : 8 + (lootRoll % 5);
-                        int condition = 22 + Math.abs(cellSeed * 29) % 79;
+                        int lootRoll = Math.abs(cellSeed * 17 + cellX * 13 + cellZ * 31) % 10;
+                        int weapon = lootRoll == 0 ? 7 : lootRoll == 1 ? 6 : 8 + (Math.abs(cellSeed * 13) % 5);
+                        int condition = 40 + Math.abs(cellSeed * 29 + cellX * 19) % 61;
                         int amount = weapon == 6 || weapon == 7 ? 1 : condition;
                         pickups.put(pickupId, new Pickup(pickupId, centerX + 0.5,
                                 baseY + 1.15, centerZ + 0.5, weapon, amount));
@@ -1012,6 +1075,8 @@ public final class Game {
         for (int index = 0; index < inventory.length; index++) inventory[index] = 0;
         for (int index = 0; index < resources.length; index++) resources[index] = 0;
         for (int index = 0; index < crafted.length; index++) crafted[index] = false;
+        for (int index = 0; index < discoveredRecipes.length; index++) discoveredRecipes[index] = false;
+        discoveredRecipes[1] = true;
         selectedPickaxe = 0;
         health = 100;
         hunger = 100;

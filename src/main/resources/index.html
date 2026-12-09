@@ -106,8 +106,8 @@
       <p>Vuelve al mundo para seguir explorando y construyendo.</p>
       <button id="respawn" type="button">Reaparecer</button>
     </section>
-    <section id="multiplayer-panel" class="panel multiplayer-panel hidden" aria-label="Multijugador">
-      <div class="eyebrow">JUEGO ENTRE NAVEGADORES</div>
+    <aside id="multiplayer-panel" class="panel multiplayer-panel multiplayer-dock" aria-label="Interfaz multijugador siempre visible">
+      <div class="eyebrow">PANEL DE RED · SIEMPRE VISIBLE</div>
       <h2 id="multiplayer-title">Partida online</h2>
       <p id="multiplayer-help" class="menu-help">El relay de Cloudflare retransmite la sala y admite hasta 32 jugadores.</p>
       <div class="peer-controls">
@@ -130,8 +130,8 @@
         <button id="multiplayer-disconnect" type="button">Desconectar partida actual</button>
         <p id="signaling-help">Configura la URL del Worker una vez en cada navegador. El código expira a los 10 minutos; el relay retransmite la partida.</p>
       </div>
-      <button id="multiplayer-close" class="panel-close" type="button">Volver</button>
-    </section>
+      <button id="multiplayer-close" class="panel-close" type="button">Volver al juego</button>
+    </aside>
     <section id="controls-panel" class="panel controls-panel hidden" aria-label="Cambiar controles">
       <div class="eyebrow">AJUSTES DE JUEGO</div>
       <h2>Controles</h2>
@@ -177,7 +177,8 @@
       </div>
       <div class="inventory-columns">
         <section class="inventory-side" aria-label="Recetas">
-          <h3 class="inventory-heading">Recetas</h3>
+          <h3 class="inventory-heading">Recetas descubiertas</h3>
+          <p id="recipe-discovery" class="menu-help">Descubre recetas al encontrar materiales.</p>
           <div id="craft-list" class="craft-list"></div>
         </section>
         <section class="inventory-side" aria-label="Objetos">
@@ -202,5 +203,5 @@
     window.voxelConfigureWorld(...dimensions);
     window.main([]);
   </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6768d8c7cbd0327',t:'MTc5Njg0NTk3NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6768d8c7cbd0327',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6769c591ff8af00',t:'MTc5Njg0NjU4MA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6769c591ff8af00',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
