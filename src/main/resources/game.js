@@ -45,7 +45,10 @@
     brick: "",
     glass: "",
     gravel: "",
-    crystal: ""
+    crystal: "",
+    tin: "",
+    lead: "",
+    uranium: ""
   };
   const blockTypes = [
     { id: 1, name: "Césped", icon: "▰" },
@@ -66,7 +69,8 @@
   const textureNames = {
     1: "grass", 2: "dirt", 3: "stone", 4: "wood", 5: "sand", 6: "leaves",
     7: "iron", 8: "copper", 9: "coal", 10: "craftingTable",
-    11: "planks", 12: "cobblestone", 13: "brick", 14: "glass", 15: "gravel", 16: "crystal"
+    11: "planks", 12: "cobblestone", 13: "brick", 14: "glass", 15: "gravel", 16: "crystal",
+    17: "tin", 18: "lead", 19: "uranium"
   };
   const textureColors = {
     grass: ["#6d984d", "#789f54", "#5f8847"],
@@ -84,7 +88,10 @@
     brick: ["#9b5543", "#b26650", "#754335"],
     glass: ["#b2d8d6", "#d0e7e1", "#83b4b6"],
     gravel: ["#8d8779", "#a29b8c", "#716b60"],
-    crystal: ["#62d9d4", "#9bf3e7", "#49a9c5"]
+    crystal: ["#62d9d4", "#9bf3e7", "#49a9c5"],
+    tin: ["#a6b2ad", "#c5cfca", "#75817d"],
+    lead: ["#687781", "#88959c", "#4e5d65"],
+    uranium: ["#7ea63a", "#b5cc51", "#466d3e"]
   };
 
   function makeBlockTexture(name) {
@@ -102,7 +109,10 @@
     const mineralColors = {
       iron: ["#b9afa0", "#d2c8b7", "#887e70"],
       copper: ["#d28459", "#a95d3d", "#e09a67"],
-      coal: ["#303433", "#171b1a", "#4a504e"]
+      coal: ["#303433", "#171b1a", "#4a504e"],
+      tin: ["#a6b2ad", "#c5cfca", "#75817d"],
+      lead: ["#687781", "#88959c", "#4e5d65"],
+      uranium: ["#7ea63a", "#b5cc51", "#466d3e"]
     };
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
@@ -310,6 +320,17 @@
     }
     materials[id] = material;
   });
+  const specialDropMaterials = new Map();
+  function getDropMaterial(type) {
+    if (materials[type]) return materials[type];
+    if (specialDropMaterials.has(type)) return specialDropMaterials.get(type);
+    let color = type === 20 ? 0xe77973 : type === 21 ? 0xc6a36a
+      : type === 22 ? 0x65b4cb : type === 23 ? 0x58654b
+        : type >= 69 ? 0x677b48 : type >= 40 ? 0x8b9290 : 0xe1c36a;
+    const material = new THREE.MeshStandardMaterial({ color, metalness: type >= 40 ? 0.42 : 0.08, roughness: 0.72 });
+    specialDropMaterials.set(type, material);
+    return material;
+  }
   const toolMaterials = {
     handle: new THREE.MeshStandardMaterial({ map: makeToolTexture("handle"), roughness: 0.88 }),
     wood: new THREE.MeshStandardMaterial({ map: makeToolTexture("handle"), roughness: 0.9 }),
@@ -341,6 +362,24 @@
   scene.add(dropGroup);
   const fallingGroup = new THREE.Group();
   scene.add(fallingGroup);
+  const vehicleGroup = new THREE.Group();
+  const vehiclePaint = new THREE.MeshStandardMaterial({ color: 0x52604f, metalness: 0.55, roughness: 0.62 });
+  const vehicleGlass = new THREE.MeshStandardMaterial({ color: 0x263b3d, metalness: 0.4, roughness: 0.26 });
+  const vehicleTire = new THREE.MeshStandardMaterial({ color: 0x171a19, roughness: 0.96 });
+  const vehicleBody = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.34, 2.0), vehiclePaint);
+  vehicleBody.position.set(0, -0.42, -1.25);
+  vehicleGroup.add(vehicleBody);
+  const vehicleCabin = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 0.82), vehicleGlass);
+  vehicleCabin.position.set(0, -0.06, -1.18);
+  vehicleGroup.add(vehicleCabin);
+  [-0.76, 0.76].forEach(x => [-0.62, -1.88].forEach(z => {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.16, 10), vehicleTire);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(x, -0.48, z);
+    vehicleGroup.add(wheel);
+  }));
+  vehicleGroup.visible = false;
+  scene.add(vehicleGroup);
   const fallingMeshes = new Map();
   const dropGeometry = new THREE.BoxGeometry(0.28, 0.28, 0.28);
   const dropRingGeometry = new THREE.TorusGeometry(0.27, 0.018, 6, 24);
@@ -366,7 +405,7 @@
     const group = new THREE.Group();
     const wood = materials[4];
     const planks = materials[11];
-    const accent = pickupMaterials[pickup.weapon - 1] || pickupMaterials[0];
+    const accent = pickupMaterials[pickup.weapon >= 8 ? pickup.weapon - 8 : pickup.weapon - 1] || pickupMaterials[0];
     function board(width, height, depth, x, y, z, material) {
       const mesh = new THREE.Mesh(cube, material);
       mesh.scale.set(width, height, depth);
@@ -402,7 +441,16 @@
     if (pickup.weapon === 6) {
       board(0.045, 0.12, 0.012, 0, 0.4, 0.397, crateMarking);
       board(0.12, 0.045, 0.012, 0, 0.4, 0.397, crateMarking);
+    } else if (pickup.weapon === 7) {
+      const grenadeMark = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), crateMarking);
+      grenadeMark.position.set(0, 0.4, 0.405);
+      group.add(grenadeMark);
     } else {
+      if (pickup.weapon >= 8) {
+        const conditionColor = pickup.amount >= 75 ? 0x8fbc62 : pickup.amount >= 45 ? 0xd2ae53 : 0xd06c57;
+        board(0.22, 0.045, 0.016, 0, 0.5, 0.408,
+          new THREE.MeshStandardMaterial({ color: conditionColor, roughness: 0.5 }));
+      }
       [-0.055, 0, 0.055].forEach(x => {
         const bullet = new THREE.Mesh(bulletGeometry, bulletMetal);
         bullet.position.set(x, 0.4, 0.4);
@@ -433,7 +481,8 @@
     13: "#9b5543",
     14: "#b2d8d6",
     15: "#8d8779",
-    16: "#62d9d4"
+    16: "#62d9d4",
+    17: "#a6b2ad", 18: "#687781", 19: "#7ea63a"
   };
   let surface = new Map();
 
@@ -521,7 +570,7 @@
     const bins = new Map();
     const cellSize = 1.5;
     JSON.parse(window.voxelDrops()).forEach(drop => {
-      if (!Number.isInteger(drop.type) || !materials[drop.type]) return;
+      if (!Number.isInteger(drop.type) || drop.type < 1 || drop.type > 71) return;
       const cellX = Math.floor(drop.x / cellSize);
       const cellY = Math.floor(drop.y / cellSize);
       const cellZ = Math.floor(drop.z / cellSize);
@@ -530,9 +579,9 @@
         for (let offsetY = -1; offsetY <= 1 && !cluster; offsetY++) {
           for (let offsetZ = -1; offsetZ <= 1 && !cluster; offsetZ++) {
             const candidates = bins.get(`${drop.type}:${cellX + offsetX}:${cellY + offsetY}:${cellZ + offsetZ}`) || [];
-            cluster = candidates.find(candidate => candidate.amount + drop.amount <= 64 &&
+            cluster = drop.type < 40 ? candidates.find(candidate => candidate.amount + drop.amount <= 64 &&
               (candidate.x - drop.x) ** 2 + (candidate.y - drop.y) ** 2 +
-              (candidate.z - drop.z) ** 2 <= 2.25) || null;
+              (candidate.z - drop.z) ** 2 <= 2.25) || null : null;
           }
         }
       }
@@ -557,7 +606,7 @@
       const group = new THREE.Group();
       const visualItems = Math.min(3, cluster.amount);
       for (let index = 0; index < visualItems; index++) {
-        const item = new THREE.Mesh(dropGeometry, materials[cluster.type]);
+        const item = new THREE.Mesh(dropGeometry, getDropMaterial(cluster.type));
         item.position.set((index - (visualItems - 1) / 2) * 0.1, index * 0.045, 0);
         group.add(item);
       }
@@ -713,6 +762,10 @@
   const world = document.querySelector("#world");
   const welcome = document.querySelector("#welcome");
   const connectionLabel = document.querySelector("#connection");
+  const hungerStat = document.querySelector("#hunger-stat");
+  const thirstStat = document.querySelector("#thirst-stat");
+  const armorStat = document.querySelector("#armor-stat");
+  const graphicsQuality = document.querySelector("#graphics-quality");
   const notice = document.querySelector("#notice");
   const controlsPanel = document.querySelector("#controls-panel");
   const bindingList = document.querySelector("#binding-list");
@@ -725,6 +778,9 @@
   const inventoryList = document.querySelector("#inventory-list");
   const inventorySearch = document.querySelector("#inventory-search");
   const inventoryAvatar = document.querySelector("#inventory-avatar");
+  const quickbar = document.querySelector("#quickbar");
+  const inventoryCapacity = document.querySelector("#inventory-capacity");
+  const inventoryOverflow = document.querySelector("#inventory-overflow");
   const deathPanel = document.querySelector("#death-panel");
   const inviteCodeInput = document.querySelector("#invite-code");
   const signalingUrlInput = document.querySelector("#signaling-url");
@@ -742,7 +798,7 @@
   }
   let yaw = 0;
   let pitch = 0;
-  let state = { x: WORLD_SIZE / 2, y: 8, z: WORLD_DEPTH / 2, health: 100 };
+  let state = { x: WORLD_SIZE / 2, y: 8, z: WORLD_DEPTH / 2, health: 100, hunger: 100, thirst: 100 };
   let peer = null;
   let channel = null;
   let lastPacket = 0;
@@ -776,6 +832,19 @@
   } catch (error) {
     inventoryOrder = [];
   }
+  let quickbarItemKey = "";
+  let inventoryLayout = {};
+  try {
+    quickbarItemKey = localStorage.getItem("voxel-quickbar-item") || "";
+    const savedLayout = JSON.parse(localStorage.getItem("voxel-inventory-layout") || "{}");
+    if (savedLayout && typeof savedLayout === "object") inventoryLayout = savedLayout;
+  } catch (error) {
+    quickbarItemKey = "";
+    inventoryLayout = {};
+  }
+  let inventoryEntryCache = new Map();
+  let selectedQuickSlot = 0;
+  const weaponCondition = { pistol: 100, rifle: 100, shotgun: 100, smg: 100, sniper: 100 };
   const ammo = { pistol: 0, rifle: 0, shotgun: 0, smg: 0, sniper: 0 };
   const reserveAmmo = { pistol: 0, rifle: 0, shotgun: 0, smg: 0, sniper: 0 };
   const magazines = { pistol: 12, rifle: 30, shotgun: 6, smg: 24, sniper: 5 };
@@ -806,7 +875,20 @@
     { id: 13, name: "Rifle de precisión", cost: "8 hierro · 5 cobre · 3 carbón · 2 troncos" },
     { id: 16, name: "Mira de punto rojo", cost: "3 hierro · 2 cobre" },
     { id: 17, name: "Silenciador", cost: "4 hierro · 3 cobre · 1 carbón" },
-    { id: 18, name: "Cargador extendido", cost: "2 hierro · 4 cobre" }
+    { id: 18, name: "Cargador extendido", cost: "2 hierro · 4 cobre" },
+    { id: 19, name: "Espada de madera", cost: "2 tablones · 1 tronco" },
+    { id: 20, name: "Espada de piedra", cost: "2 adoquines · 1 tronco" },
+    { id: 21, name: "Hacha de madera", cost: "3 tablones · 1 tronco" },
+    { id: 22, name: "Hacha de piedra", cost: "3 adoquines · 1 tronco" },
+    { id: 23, name: "Pala de madera", cost: "1 tablón · 1 tronco" },
+    { id: 24, name: "Pala de piedra", cost: "1 adoquín · 1 tronco" },
+    { id: 25, name: "Pala de hierro", cost: "2 hierro · 1 tronco" },
+    { id: 26, name: "Azada de madera", cost: "2 tablones · 1 tronco" },
+    { id: 27, name: "Azada de piedra", cost: "2 adoquines · 1 tronco" },
+    { id: 28, name: "Azada de hierro", cost: "2 hierro · 1 tronco" },
+    { id: 29, name: "Chaleco de lona", cost: "4 cobre · 1 carbón · 2 troncos" },
+    { id: 30, name: "Chaleco de chatarra", cost: "6 hierro · 2 cobre · 2 troncos" },
+    { id: 31, name: "Armadura reforzada", cost: "8 hierro · 1 uranio · 2 troncos" }
   ];
 
   function applyWeaponAccessories() {
@@ -872,16 +954,16 @@
     right: "KeyD",
     jump: "Space",
     sprint: "ShiftLeft",
-    block: "Digit1",
-    pistol: "Digit2",
-    rifle: "Digit3",
-    shotgun: "Digit4",
     melee: "KeyF",
     reload: "KeyR",
     inventory: "KeyE",
-    medkit: "KeyQ",
-    smg: "Digit5",
-    sniper: "Digit6"
+    drop: "KeyQ",
+    medkit: "KeyG",
+    slot1: "Digit1",
+    slot2: "Digit2",
+    slot3: "Digit3",
+    slot4: "Digit4",
+    slot5: "Digit5"
   };
   const bindingLabels = {
     forward: "Avanzar",
@@ -890,17 +972,18 @@
     right: "Mover a la derecha",
     jump: "Saltar",
     sprint: "Correr",
-    block: "Modo bloques",
-    pistol: "Seleccionar pistola",
-    rifle: "Seleccionar rifle de asalto",
-    shotgun: "Seleccionar escopeta",
-    melee: "Puñetazo / espada",
+    melee: "Cuerpo a cuerpo",
     reload: "Recargar arma",
     inventory: "Abrir inventario",
+    drop: "Soltar objeto seleccionado",
     medkit: "Usar botiquín",
-    smg: "Seleccionar subfusil",
-    sniper: "Seleccionar rifle de precisión"
+    slot1: "Selección rápida 1 · objeto configurable",
+    slot2: "Selección rápida 2 · botiquín",
+    slot3: "Selección rápida 3 · granada",
+    slot4: "Selección rápida 4 · cuerpo a cuerpo",
+    slot5: "Selección rápida 5 · armadura"
   };
+
 
   function loadBindings() {
     const loaded = { ...defaultBindings };
@@ -949,7 +1032,8 @@
   function renderBindings() {
     bindingList.replaceChildren();
     document.querySelectorAll("[data-binding]").forEach(label => {
-      label.textContent = keyLabel(bindings[label.dataset.binding]);
+      const binding = bindings[label.dataset.binding];
+      if (binding) label.textContent = keyLabel(binding);
     });
     Object.keys(bindingLabels).forEach(action => {
       const row = document.createElement("div");
@@ -981,6 +1065,131 @@
     updateViewModel();
   }
 
+  function saveQuickbarItem(key) {
+    quickbarItemKey = key || "";
+    try { localStorage.setItem("voxel-quickbar-item", quickbarItemKey); } catch (error) {}
+    updateHotbar();
+    toast(quickbarItemKey ? "Objeto asignado al espacio rápido 1" : "Espacio rápido 1 vacío");
+  }
+
+  function quickItemDescription(key) {
+    if (!key) return null;
+    const match = inventoryEntryCache.get(key);
+    return match || null;
+  }
+
+  function activateQuickSlot(slot) {
+    selectedQuickSlot = slot;
+    updateHotbar();
+    if (slot === 0) {
+      if (!inventoryEntryCache.has(quickbarItemKey)) renderInventory();
+      renderInventory();
+      const item = quickItemDescription(quickbarItemKey);
+      if (!item) { toast("Asignación no disponible: vuelve a abrir el inventario y elige un objeto"); return; }
+      activateInventoryItem(item);
+      return;
+    }
+    if (slot === 1) { useMedkit(); return; }
+    if (slot === 2) { useGrenade(); return; }
+    if (slot === 3) { meleeAttack(); return; }
+    if (slot === 4) {
+      const recipe = [31, 30, 29].find(id => window.voxelHasCrafted(id));
+      if (!recipe || !window.voxelEquipArmor(recipe)) { toast("No tienes una armadura fabricada"); return; }
+      updateWeaponHud();
+      toast(`Armadura equipada · nivel ${recipe - 28}`);
+    }
+  }
+
+  function activateInventoryItem(item) {
+    if (item.key.startsWith("block-")) {
+      selectedBlockType = Number(item.key.slice(6));
+      chooseWeapon("block");
+      return;
+    }
+    if (item.key.startsWith("weapon-")) {
+      selectBoundWeapon(item.key.slice(7));
+      return;
+    }
+    if (item.key.startsWith("tool-")) {
+      const recipe = Number(item.key.slice(5));
+      if (window.voxelSelectPickaxe(recipe)) {
+        selectedPickaxeRecipe = recipe;
+        chooseWeapon("block");
+        selectedPickaxeRecipe = recipe;
+        updateViewModel();
+        updateWeaponHud();
+      }
+      return;
+    }
+    if (item.key.startsWith("armor-")) {
+      const recipe = Number(item.key.slice(6));
+      if (window.voxelEquipArmor(recipe)) {
+        updateWeaponHud();
+        toast(`${item.name} equipado`);
+      }
+      return;
+    }
+    if (item.key === "medkit") { useMedkit(); return; }
+    if (item.key === "grenade") { useGrenade(); return; }
+    if (item.key === "ration" || item.key === "water") {
+      const kind = item.key === "ration" ? 1 : 2;
+      if (window.voxelUseSupply(kind)) {
+        state = JSON.parse(window.voxelTick(0, 0, yaw));
+        updateSurvivalHud();
+        renderInventory();
+      }
+      return;
+    }
+    toast(`${item.name} seleccionado · Q para soltar`);
+  }
+
+  function dropQuickItem() {
+    renderInventory();
+    let item = quickItemDescription(quickbarItemKey);
+    if (selectedQuickSlot === 1) item = inventoryEntryCache.get("medkit");
+    if (selectedQuickSlot === 2) item = inventoryEntryCache.get("grenade");
+    if (selectedQuickSlot === 3) {
+      item = [2, 20, 19].map(recipe => inventoryEntryCache.get(`tool-${recipe}`)).find(Boolean);
+    }
+    if (selectedQuickSlot === 4) {
+      item = [31, 30, 29].map(recipe => inventoryEntryCache.get(`armor-${recipe}`)).find(Boolean);
+    }
+    if (!item || !item.dropCode) { toast("No hay un objeto disponible en ese espacio para soltar"); return; }
+    if (!window.voxelDropItem(item.dropCode, item.dropAmount || 1)) {
+      toast("No se pudo soltar ese objeto");
+      return;
+    }
+    const drop = JSON.parse(window.voxelLatestDrop());
+    if (drop) send({ type: "drop", drop });
+    if (item.key.startsWith("weapon-")) weaponCondition[item.key.slice(7)] = 0;
+    if (item.key.startsWith("tool-") && selectedPickaxeRecipe === Number(item.key.slice(5))) selectedPickaxeRecipe = 0;
+    if (item.key.startsWith("armor-")) updateWeaponHud();
+    renderInventory();
+    updateWeaponHud();
+    playSound("pickup");
+    toast(`${item.name} soltado`);
+  }
+
+  function updateQuickbar() {
+    const counts = JSON.parse(window.voxelInventory());
+    const medkit = quickbar.querySelector('[data-quick-slot="1"]');
+    const grenade = quickbar.querySelector('[data-quick-slot="2"]');
+    medkit.querySelector('[data-quick-count="medkit"]').textContent = counts[20] || 0;
+    grenade.querySelector('[data-quick-count="grenade"]').textContent = counts[23] || 0;
+    const custom = quickbar.querySelector('[data-quick-slot="0"]');
+    const item = quickItemDescription(quickbarItemKey);
+    custom.querySelector("b").textContent = item?.icon || "＋";
+    custom.querySelector("em").textContent = item ? item.name : "Asignar objeto";
+    quickbar.querySelectorAll("[data-quick-slot]").forEach(button => {
+      button.classList.toggle("selected", Number(button.dataset.quickSlot) === selectedQuickSlot);
+      const slotNumber = Number(button.dataset.quickSlot) + 1;
+      const binding = bindings[`slot${slotNumber}`];
+      const medkitBinding = slotNumber === 2 ? bindings.medkit : null;
+      const keyText = medkitBinding ? `${keyLabel(medkitBinding)}/${keyLabel(binding)}` : keyLabel(binding || "");
+      button.querySelector("small").textContent = `${slotNumber} · ${keyText}`;
+    });
+  }
+
   function updateHotbar() {
     const counts = JSON.parse(window.voxelInventory());
     const ownedBlocks = blockTypes.filter(block => counts[block.id] > 0);
@@ -996,6 +1205,7 @@
       const slot = document.querySelector(`[data-slot="${weapon}"]`);
       slot.hidden = !window.voxelHasCrafted(weaponSettings[weapon].recipe);
     });
+    updateQuickbar();
   }
 
   function updateWeaponHud() {
@@ -1016,9 +1226,10 @@
       updateViewModel();
       return;
     }
+    const stateLabel = `${weaponCondition[selectedWeapon] ?? 100}% estado`;
     ammoLabel.textContent = creativeMode
-      ? `${weaponSettings[selectedWeapon].label} · ∞ munición`
-      : `${weaponSettings[selectedWeapon].label} · ${ammo[selectedWeapon]}/${magazines[selectedWeapon]} + ${reserveAmmo[selectedWeapon]}`;
+      ? `${weaponSettings[selectedWeapon].label} · ${stateLabel} · ∞ munición`
+      : `${weaponSettings[selectedWeapon].label} · ${stateLabel} · ${ammo[selectedWeapon]}/${magazines[selectedWeapon]} + ${reserveAmmo[selectedWeapon]}`;
   }
 
   function drawInventoryAvatar() {
@@ -1056,6 +1267,9 @@
       cell.classList.toggle("empty", !ingredients[index]);
     });
     const icon = recipe.name.includes("Pico") || recipe.name.includes("Hacha") ? "⛏"
+      : recipe.name.includes("Pala") ? "♢"
+        : recipe.name.includes("Azada") ? "⚒"
+          : recipe.name.includes("Chaleco") || recipe.name.includes("Armadura") ? "▣"
       : recipe.name.includes("Espada") ? "⚔"
         : recipe.name.includes("Mira") ? "⌖"
           : recipe.name.includes("Silenciador") ? "▰"
@@ -1069,6 +1283,42 @@
     result.title = result.disabled ? "Reúne los materiales necesarios" : `Fabricar ${recipe.name}`;
   }
 
+  function itemFootprint(entry) {
+    let slots = Math.max(1, Math.min(32, entry.slots || 1));
+    if (slots === 1) return [1, 1];
+    if (slots <= 2) return [1, 2];
+    if (slots <= 4) return [2, 2];
+    if (slots <= 8) return [4, 2];
+    if (slots <= 16) return [4, 4];
+    return [8, 4];
+  }
+
+  function findInventoryPosition(occupied, preferred, width, height) {
+    const fits = start => {
+      if (!Number.isInteger(start) || start < 0 || start >= 32) return false;
+      const row = Math.floor(start / 8);
+      const col = start % 8;
+      if (col + width > 8 || row + height > 4) return false;
+      for (let y = row; y < row + height; y++)
+        for (let x = col; x < col + width; x++) if (occupied[y * 8 + x]) return false;
+      return true;
+    };
+    if (fits(preferred)) return preferred;
+    for (let start = 0; start < 32; start++) if (fits(start)) return start;
+    return -1;
+  }
+
+  function inventoryCellDrop(event, targetIndex, targetKey = "") {
+    event.preventDefault();
+    const key = event.dataTransfer.getData("text/plain");
+    if (!key || key === targetKey) return;
+    const oldPosition = inventoryLayout[key];
+    if (targetKey && oldPosition != null) inventoryLayout[targetKey] = oldPosition;
+    inventoryLayout[key] = targetIndex;
+    try { localStorage.setItem("voxel-inventory-layout", JSON.stringify(inventoryLayout)); } catch (error) {}
+    renderInventory();
+  }
+
   function renderInventory() {
     const counts = JSON.parse(window.voxelInventory());
     const resources = JSON.parse(window.voxelResources());
@@ -1079,7 +1329,8 @@
     resourceList.replaceChildren();
     const resourceEntries = [
       ["Hierro", resources[0]], ["Cobre", resources[1]], ["Carbón", resources[2]],
-      ["Botiquines", counts[17]]
+      ["Estaño", resources[3]], ["Plomo", resources[4]], ["Uranio", resources[5]],
+      ["Raciones", counts[21]], ["Agua", counts[22]], ["Botiquines", counts[20]], ["Granadas", counts[23]]
     ].filter(([, count]) => count > 0);
     resourceEntries.forEach(([name, count]) => {
       const item = document.createElement("span");
@@ -1116,8 +1367,9 @@
       craft.addEventListener("click", () => {
         updateCraftPreview(recipe);
         if (!window.voxelCraft(recipe.id)) return;
+        playSound("craft");
         applyWeaponAccessories();
-        if ([3, 14, 15].includes(recipe.id)) {
+        if ([2, 3, 4, 14, 15, ...Array.from({ length: 10 }, (_, i) => i + 19)].includes(recipe.id)) {
           window.voxelSelectPickaxe(recipe.id);
           chooseWeapon("block");
           selectedPickaxeRecipe = recipe.id;
@@ -1125,7 +1377,7 @@
         }
         const weapon = Object.keys(weaponSettings)
           .find(name => weaponSettings[name].recipe === recipe.id);
-        if (weapon) ammo[weapon] = magazines[weapon];
+        if (weapon) { ammo[weapon] = magazines[weapon]; weaponCondition[weapon] = 100; }
         renderInventory();
         updateWeaponHud();
         updateViewModel();
@@ -1138,7 +1390,8 @@
     inventoryList.replaceChildren();
     const entries = blockTypes.filter(block => counts[block.id] > 0).map(block => ({
       key: `block-${block.id}`, name: block.name, icon: block.icon,
-      count: counts[block.id], action: () => {
+      count: counts[block.id], slots: Math.max(1, Math.ceil(counts[block.id] / 64)),
+      dropCode: block.id, dropAmount: counts[block.id], action: () => {
         selectedBlockType = block.id;
         chooseWeapon("block");
         renderInventory();
@@ -1146,12 +1399,49 @@
       disabled: selectedBlockType === block.id
     }));
     [
-      { recipe: 14, name: "Pico de madera" },
-      { recipe: 15, name: "Pico de piedra" },
-      { recipe: 3, name: "Pico de hierro" }
+      { code: 7, name: "Hierro", count: resources[0], icon: "◆" },
+      { code: 8, name: "Cobre", count: resources[1], icon: "◆" },
+      { code: 9, name: "Carbón", count: resources[2], icon: "▪" },
+      { code: 17, name: "Estaño", count: resources[3], icon: "◆" },
+      { code: 18, name: "Plomo", count: resources[4], icon: "◆" },
+      { code: 19, name: "Uranio", count: resources[5], icon: "☢" }
+    ].filter(resource => resource.count > 0).forEach(resource => entries.push({
+      key: `resource-${resource.code}`, name: resource.name, icon: resource.icon,
+      count: resource.count, slots: Math.max(1, Math.ceil(resource.count / 99)),
+      dropCode: resource.code, dropAmount: resource.count,
+      button: "Q · soltar", disabled: false
+    }));
+    [
+      { recipe: 29, name: "Chaleco de lona", level: 1 },
+      { recipe: 30, name: "Chaleco de chatarra", level: 2 },
+      { recipe: 31, name: "Armadura reforzada", level: 3 }
+    ].filter(armor => window.voxelHasCrafted(armor.recipe)).forEach(armor => entries.push({
+      key: `armor-${armor.recipe}`, name: armor.name, icon: "▣",
+      count: `Protección ${armor.level}`, slots: 4, dropCode: 40 + armor.recipe, dropAmount: 1,
+      button: "Equipar", disabled: false,
+      action: () => {
+        if (window.voxelEquipArmor(armor.recipe)) { updateSurvivalHud(); toast(`${armor.name} equipada`); }
+      }
+    }));
+    [
+      { recipe: 14, name: "Pico de madera", icon: "⛏" },
+      { recipe: 15, name: "Pico de piedra", icon: "⛏" },
+      { recipe: 3, name: "Pico de hierro", icon: "⛏" },
+      { recipe: 2, name: "Espada de hierro", icon: "⚔" },
+      { recipe: 4, name: "Hacha de hierro", icon: "⚒" },
+      { recipe: 19, name: "Espada de madera", icon: "⚔" },
+      { recipe: 20, name: "Espada de piedra", icon: "⚔" },
+      { recipe: 21, name: "Hacha de madera", icon: "⚒" },
+      { recipe: 22, name: "Hacha de piedra", icon: "⚒" },
+      { recipe: 23, name: "Pala de madera", icon: "♢" },
+      { recipe: 24, name: "Pala de piedra", icon: "♢" },
+      { recipe: 25, name: "Pala de hierro", icon: "♢" },
+      { recipe: 26, name: "Azada de madera", icon: "⚒" },
+      { recipe: 27, name: "Azada de piedra", icon: "⚒" },
+      { recipe: 28, name: "Azada de hierro", icon: "⚒" }
     ].filter(tool => window.voxelHasCrafted(tool.recipe)).forEach(tool => entries.push({
-      key: `tool-${tool.recipe}`, name: tool.name, icon: "⛏",
-      count: window.voxelHasCrafted(tool.recipe) ? "Listo" : "No creado",
+      key: `tool-${tool.recipe}`, name: tool.name, icon: tool.icon,
+      count: "Listo", slots: 2, dropCode: 40 + tool.recipe, dropAmount: 1,
       button: selectedPickaxeRecipe === tool.recipe ? "Equipado"
         : window.voxelHasCrafted(tool.recipe) ? "Equipar" : "No creado",
       disabled: !window.voxelHasCrafted(tool.recipe) || selectedPickaxeRecipe === tool.recipe,
@@ -1170,31 +1460,112 @@
       if (!window.voxelHasCrafted(recipe)) return;
       entries.push({
         key: `weapon-${weapon}`, name: weaponSettings[weapon].label, icon: "⌖",
-        count: creativeMode ? "Munición infinita"
-          : `${ammo[weapon]}/${magazines[weapon]} · reserva ${reserveAmmo[weapon]}`,
+        count: `${weaponCondition[weapon] ?? 100}% · ${creativeMode ? "∞ munición"
+          : `${ammo[weapon]}/${magazines[weapon]} · reserva ${reserveAmmo[weapon]}`}`,
+        slots: 4, dropCode: 40 + recipe, dropAmount: Math.max(1, weaponCondition[weapon] ?? 100),
         button: selectedWeapon === weapon ? "Equipada" : "Equipar",
         disabled: selectedWeapon === weapon,
         action: () => selectBoundWeapon(weapon)
       });
     });
-    if (counts[17] > 0) {
+    if ((counts[23] || 0) > 0) {
+      entries.push({ key: "grenade", name: "Granada", icon: "◉", count: counts[23],
+        slots: Math.max(1, Math.ceil(counts[23] / 5)), dropCode: 23, dropAmount: counts[23],
+        button: "Equipar", disabled: false, action: () => { selectedQuickSlot = 2; updateHotbar(); }
+      });
+    }
+    const fuelButton = document.createElement("button");
+    fuelButton.type = "button";
+    fuelButton.textContent = window.voxelCanCraftFuel() ? "Fabricar gasolina · 4 cobre + 2 carbón" : "Gasolina · faltan materiales";
+    fuelButton.disabled = !window.voxelCanCraftFuel();
+    fuelButton.addEventListener("click", () => {
+      if (window.voxelCraftFuel()) { playSound("craft"); renderInventory(); }
+    });
+    resourceList.appendChild(fuelButton);
+    [
+      { kind: 1, label: "Crear ración · 1 tablón + 1 carbón", count: counts[21], need: (counts[11] || 0) >= 1 && resources[2] >= 1 },
+      { kind: 2, label: "Crear agua · 1 vidrio + 1 arena", count: counts[22], need: (counts[14] || 0) >= 1 && (counts[5] || 0) >= 1 }
+    ].forEach(supply => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = `${supply.label} · ${supply.count}`;
+      button.disabled = !window.voxelNearCraftingTable() || !supply.need;
+      button.addEventListener("click", () => {
+        if (window.voxelCraftSupply(supply.kind)) { playSound("craft"); renderInventory(); }
+      });
+      resourceList.appendChild(button);
+    });
+    [
+      { key: "ration", name: "Ración", icon: "▣", count: counts[21], kind: 1,
+        stat: state.hunger, label: "Comer", slots: Math.max(1, Math.ceil(counts[21] / 10)), dropCode: 21, dropAmount: counts[21] },
+      { key: "water", name: "Agua", icon: "◉", count: counts[22], kind: 2,
+        stat: state.thirst, label: "Beber", slots: Math.max(1, Math.ceil(counts[22] / 10)), dropCode: 22, dropAmount: counts[22] }
+    ].filter(item => item.count > 0).forEach(item => entries.push({
+      key: item.key, name: item.name, icon: item.icon, count: item.count,
+      slots: item.slots, dropCode: item.dropCode, dropAmount: item.dropAmount,
+      button: item.stat >= 100 ? "Completo" : item.label,
+      disabled: item.stat >= 100,
+      action: () => {
+        if (!window.voxelUseSupply(item.kind)) return;
+        state = JSON.parse(window.voxelTick(0, 0, yaw));
+        updateWeaponHud();
+        renderInventory();
+      }
+    }));
+    if (counts[20] > 0) {
       entries.push({
-        key: "medkit", name: "Botiquín", icon: "✚", count: counts[17],
+        key: "medkit", name: "Botiquín", icon: "✚", count: counts[20],
+        slots: Math.max(1, Math.ceil(counts[20] / 10)), dropCode: 20, dropAmount: counts[20],
         button: state.health >= 100 ? "Salud completa" : "Usar",
         disabled: state.health >= 100,
         action: useMedkit
       });
     }
-    const orderIndex = new Map(inventoryOrder.map((key, index) => [key, index]));
-    entries.sort((first, second) =>
-      (orderIndex.get(first.key) ?? Number.MAX_SAFE_INTEGER) -
-      (orderIndex.get(second.key) ?? Number.MAX_SAFE_INTEGER));
+    inventoryEntryCache = new Map(entries.map(entry => [entry.key, entry]));
+    updateHotbar();
+    const visibleEntries = entries.filter(entry => !query ||
+      entry.name.toLocaleLowerCase("es").includes(query));
+    const visibleKeys = new Set(visibleEntries.map(entry => entry.key));
+    inventoryList.replaceChildren();
+    inventoryOverflow.replaceChildren();
+    inventoryOverflow.hidden = true;
+    const occupancy = Array(32).fill("");
+    const cells = Array.from({ length: 32 }, (_, index) => {
+      const cell = document.createElement("div");
+      cell.className = "inventory-slot";
+      cell.style.setProperty("--slot-row", String(Math.floor(index / 8) + 1));
+      cell.style.setProperty("--slot-col", String(index % 8 + 1));
+      cell.dataset.cellIndex = String(index);
+      cell.addEventListener("dragover", event => event.preventDefault());
+      cell.addEventListener("drop", event => inventoryCellDrop(event, index, cell.dataset.itemKey || ""));
+      inventoryList.appendChild(cell);
+      return cell;
+    });
+    const overflow = [];
     entries.forEach(entry => {
-      if (query && !entry.name.toLocaleLowerCase("es").includes(query)) return;
+      const [width, height] = itemFootprint(entry);
+      const startIndex = findInventoryPosition(occupancy, Number(inventoryLayout[entry.key]), width, height);
+      if (startIndex < 0) { overflow.push(entry); return; }
+      inventoryLayout[entry.key] = startIndex;
+      const row = Math.floor(startIndex / 8);
+      const col = startIndex % 8;
+      for (let y = row; y < row + height; y++) {
+        for (let x = col; x < col + width; x++) {
+          const idx = y * 8 + x;
+          occupancy[idx] = entry.key;
+          cells[idx].classList.add("occupied");
+          cells[idx].dataset.itemKey = entry.key;
+        }
+      }
+      if (!visibleKeys.has(entry.key)) return;
       const card = document.createElement("article");
       card.className = "inventory-item";
       card.draggable = true;
       card.dataset.item = entry.key;
+      card.style.setProperty("--item-col", String(col + 1));
+      card.style.setProperty("--item-row", String(row + 1));
+      card.style.setProperty("--item-width", String(width));
+      card.style.setProperty("--item-height", String(height));
       const icon = document.createElement("span");
       icon.className = "item-icon";
       icon.textContent = entry.icon;
@@ -1203,44 +1574,52 @@
       name.textContent = entry.name;
       const count = document.createElement("span");
       count.className = "item-count";
-      count.textContent = entry.count;
+      count.textContent = typeof entry.count === "number" ? `×${entry.count}` : entry.count;
+      const size = document.createElement("small");
+      size.className = "item-size";
+      const occupiedSpace = width * height;
+      size.textContent = `${occupiedSpace} espacio${occupiedSpace === 1 ? "" : "s"}`;
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = entry.button;
+      button.textContent = entry.button || "Asignar";
       button.disabled = Boolean(entry.disabled);
       if (entry.action) button.addEventListener("click", entry.action);
-      card.append(icon, name, count, button);
+      card.append(icon, name, count, size, button);
+      card.addEventListener("click", event => {
+        if (event.target.closest("button")) return;
+        saveQuickbarItem(entry.key);
+      });
       card.addEventListener("dragstart", event => {
         event.dataTransfer.setData("text/plain", entry.key);
         event.dataTransfer.effectAllowed = "move";
       });
-      card.addEventListener("dragover", event => {
-        event.preventDefault();
-        card.classList.add("drag-over");
-      });
+      card.addEventListener("dragover", event => { event.preventDefault(); card.classList.add("drag-over"); });
       card.addEventListener("dragleave", () => card.classList.remove("drag-over"));
       card.addEventListener("drop", event => {
-        event.preventDefault();
         card.classList.remove("drag-over");
-        const dragged = event.dataTransfer.getData("text/plain");
-        if (!dragged || dragged === entry.key) return;
-        const keys = entries.map(item => item.key);
-        const first = keys.indexOf(dragged);
-        const second = keys.indexOf(entry.key);
-        if (first < 0 || second < 0) return;
-        [keys[first], keys[second]] = [keys[second], keys[first]];
-        inventoryOrder = keys;
-        localStorage.setItem("voxel-inventory-order", JSON.stringify(inventoryOrder));
-        renderInventory();
+        inventoryCellDrop(event, startIndex, entry.key);
       });
       inventoryList.appendChild(card);
     });
-    if (!inventoryList.childElementCount) {
+    const used = Math.max(occupancy.filter(Boolean).length,
+      window.voxelInventoryUsedSlots ? window.voxelInventoryUsedSlots() : 0);
+    inventoryCapacity.textContent = creativeMode
+      ? `${used} espacios usados · creativo sin límite`
+      : `${used} / 32 espacios${overflow.length ? ` · ${overflow.length} en exceso` : ""}`;
+    inventoryCapacity.classList.toggle("over-capacity", overflow.length > 0);
+    if (overflow.length) {
+      inventoryOverflow.hidden = false;
+      inventoryOverflow.textContent = `Fuera de los 32 espacios: ${overflow.map(item => `${item.name} ×${item.count}`).join(" · ")}`;
+    }
+    if (!visibleEntries.length) {
       const emptyInventory = document.createElement("p");
       emptyInventory.className = "inventory-empty";
       emptyInventory.textContent = query ? "No hay objetos con esa búsqueda" : "Inventario vacío";
+      emptyInventory.style.cssText = "grid-column:1/9;grid-row:1/5;z-index:2;place-self:center;pointer-events:none";
       inventoryList.appendChild(emptyInventory);
     }
+    try { localStorage.setItem("voxel-inventory-layout", JSON.stringify(inventoryLayout)); } catch (error) {}
+
   }
 
   function updateViewModel() {
@@ -1253,18 +1632,44 @@
           !Object.values(firearmMaterials).includes(object.material)) object.material.dispose();
     }
     if (selectedPickaxeRecipe) {
-      const headMaterial = selectedPickaxeRecipe === 14 ? toolMaterials.wood
-        : selectedPickaxeRecipe === 15 ? toolMaterials.stone : toolMaterials.iron;
-      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.38, 0.055), toolMaterials.handle);
+      const recipe = selectedPickaxeRecipe;
+      const isWood = [14, 19, 21, 23, 26].includes(recipe);
+      const isStone = [15, 20, 22, 24, 27].includes(recipe);
+      const headMaterial = isWood ? toolMaterials.wood : isStone ? toolMaterials.stone : toolMaterials.iron;
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.4, 0.055), toolMaterials.handle);
       handle.rotation.z = -0.3;
-      handle.position.set(0, -0.06, -0.15);
-      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.045, 0.07), toolMaterials.iron);
-      collar.rotation.z = -0.3;
-      collar.position.set(0, 0.095, -0.17);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.085, 0.08), headMaterial);
-      head.rotation.z = -0.3;
-      head.position.set(-0.02, 0.11, -0.19);
-      viewModel.add(handle, collar, head);
+      handle.position.set(0, -0.05, -0.15);
+      viewModel.add(handle);
+      if ([2, 19, 20].includes(recipe)) {
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.32, 0.045), headMaterial);
+        blade.position.set(0.02, 0.19, -0.2);
+        blade.rotation.z = -0.12;
+        const guard = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.045, 0.065), toolMaterials.iron);
+        guard.position.set(0, 0.015, -0.16);
+        viewModel.add(blade, guard);
+      } else if ([4, 21, 22].includes(recipe)) {
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.09), headMaterial);
+        head.position.set(-0.06, 0.13, -0.19);
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.07), headMaterial);
+        blade.position.set(-0.11, 0.22, -0.19);
+        viewModel.add(head, blade);
+      } else if ([23, 24, 25].includes(recipe)) {
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.19, 0.06), headMaterial);
+        blade.position.set(0, 0.22, -0.18);
+        blade.rotation.z = -0.16;
+        viewModel.add(blade);
+      } else if ([26, 27, 28].includes(recipe)) {
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.055, 0.06), headMaterial);
+        head.position.set(0, 0.23, -0.19);
+        const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.06), headMaterial);
+        tooth.position.set(-0.1, 0.29, -0.19);
+        viewModel.add(head, tooth);
+      } else {
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.085, 0.08), headMaterial);
+        head.rotation.z = -0.3;
+        head.position.set(-0.02, 0.11, -0.19);
+        viewModel.add(head);
+      }
       return;
     }
     if (selectedWeapon === "block") {
@@ -1515,6 +1920,10 @@
           Number.isFinite(packet.y) && Number.isFinite(packet.z) &&
           (packet.target === localPlayerId || (!packet.playerId && !lanMode && packet.target === "peer"))) {
         window.voxelMeleeHit(packet.x, packet.y, packet.z, packet.sword === true);
+      } else if (packet.type === "grenade" && Number.isFinite(packet.x) &&
+          Number.isFinite(packet.y) && Number.isFinite(packet.z) &&
+          (packet.target === localPlayerId || (!packet.playerId && !lanMode && packet.target === "peer"))) {
+        window.voxelGrenadeHit(packet.x, packet.y, packet.z);
       } else if (packet.type === "shot" && Number.isInteger(packet.weapon) &&
           packet.weapon >= 1 && packet.weapon <= 5 &&
           (packet.target === localPlayerId || (!packet.playerId && !lanMode && packet.target === "peer"))) {
@@ -1548,16 +1957,16 @@
       } else if (packet.type === "drop" && packet.drop && Number.isInteger(packet.drop.id) &&
           Number.isFinite(packet.drop.x) && Number.isFinite(packet.drop.y) &&
           Number.isFinite(packet.drop.z) && Number.isInteger(packet.drop.type) &&
-          packet.drop.type >= 1 && packet.drop.type <= 16 &&
-          Number.isInteger(packet.drop.amount) && packet.drop.amount > 0 && packet.drop.amount <= 16) {
+          packet.drop.type >= 1 && packet.drop.type <= 71 &&
+          Number.isInteger(packet.drop.amount) && packet.drop.amount > 0 && packet.drop.amount <= 999) {
         const drop = packet.drop;
         window.voxelApplyDrop(drop.id, drop.x, drop.y, drop.z, drop.type, drop.amount);
         renderDrops();
       } else if (packet.type === "drops" && Array.isArray(packet.drops)) {
         packet.drops.filter(drop => drop && Number.isInteger(drop.id) &&
           Number.isFinite(drop.x) && Number.isFinite(drop.y) && Number.isFinite(drop.z) &&
-          Number.isInteger(drop.type) && drop.type >= 1 && drop.type <= 16 &&
-          Number.isInteger(drop.amount) && drop.amount > 0 && drop.amount <= 16)
+          Number.isInteger(drop.type) && drop.type >= 1 && drop.type <= 71 &&
+          Number.isInteger(drop.amount) && drop.amount > 0 && drop.amount <= 999)
           .forEach(drop => window.voxelApplyDrop(drop.id, drop.x, drop.y, drop.z, drop.type, drop.amount));
         renderDrops();
       } else if (packet.type === "drop-collected" && Number.isInteger(packet.id)) {
@@ -2143,6 +2552,61 @@
       updateWeaponHud();
     }, weaponSettings[weapon].reload);
   }
+  document.querySelector("#vehicle-toggle").addEventListener("click", () => {
+    if (!window.voxelToggleVehicle()) {
+      toast("El vehículo necesita gasolina. Fabícala en el inventario.");
+      return;
+    }
+    playSound("pickup");
+  });
+
+  function updateSurvivalHud() {
+    hungerStat.textContent = `Hambre ${Math.round(state.hunger ?? 100)}%`;
+    thirstStat.textContent = `Sed ${Math.round(state.thirst ?? 100)}%`;
+    hungerStat.classList.toggle("critical", (state.hunger ?? 100) < 20);
+    thirstStat.classList.toggle("critical", (state.thirst ?? 100) < 20);
+    armorStat.textContent = `Armadura ${window.voxelArmorLevel ? window.voxelArmorLevel() : 0}`;
+    if (window.voxelVehicleState) {
+      const vehicle = JSON.parse(window.voxelVehicleState());
+      document.querySelector("#vehicle-toggle").textContent = `Vehículo: ${vehicle.active ? "conduciendo" : "fuera"}`;
+      document.querySelector("#fuel-status").textContent = `Gasolina ${vehicle.fuel}`;
+      vehicleGroup.visible = vehicle.active;
+      vehicleGroup.position.set(state.x, state.y, state.z);
+      vehicleGroup.rotation.y = yaw;
+    }
+  }
+
+  function useGrenade() {
+    if (!window.voxelUseGrenade()) { toast("No tienes granadas"); return; }
+    raycaster.setFromCamera(center, camera);
+    const hit = raycaster.intersectObjects(blockGroup.children, false)[0];
+    const blast = hit && hit.distance < 18
+      ? hit.point.clone()
+      : camera.position.clone().add(new THREE.Vector3(0, 0, -1)
+        .applyQuaternion(camera.quaternion).multiplyScalar(12));
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffa640, transparent: true, opacity: 0.82 }));
+    orb.position.copy(blast);
+    scene.add(orb);
+    const started = performance.now();
+    const animateBlast = now => {
+      const t = (now - started) / 420;
+      if (t >= 1) { scene.remove(orb); orb.geometry.dispose(); orb.material.dispose(); return; }
+      orb.scale.setScalar(1 + t * 9);
+      orb.material.opacity = 0.82 * (1 - t);
+      requestAnimationFrame(animateBlast);
+    };
+    requestAnimationFrame(animateBlast);
+    remotePlayers.forEach((avatar, id) => {
+      if (!avatar.visible || avatar.position.distanceTo(blast) > 6) return;
+      send({ type: "grenade", target: id, x: blast.x, y: blast.y, z: blast.z });
+    });
+    playSound("warning");
+    updateWeaponHud();
+    if (!inventoryPanel.classList.contains("hidden")) renderInventory();
+    toast("Granada detonada");
+  }
+
   function useMedkit() {
     if (!window.voxelUseMedkit()) {
       toast(state.health >= 100 ? "Ya tienes la salud completa" : "No tienes botiquines");
@@ -2150,6 +2614,8 @@
     }
     state = JSON.parse(window.voxelTick(0, 0, yaw));
     document.querySelector("#health").textContent = `♥ ${state.health}`;
+    updateSurvivalHud();
+    updateWeaponHud();
     toast("Botiquín usado · +40 salud");
     if (!inventoryPanel.classList.contains("hidden")) renderInventory();
   }
@@ -2169,11 +2635,13 @@
   function shootWeapon(now) {
     if (selectedWeapon === "block" || state.health <= 0 || now < nextShotAt) return;
     const weapon = weaponSettings[selectedWeapon];
+    if ((weaponCondition[selectedWeapon] || 0) <= 0) { toast("Arma rota; busca otra caja de armamento"); return; }
     if (ammo[selectedWeapon] <= 0) {
       reloadWeapon();
       return;
     }
     if (!creativeMode) ammo[selectedWeapon] -= 1;
+    weaponCondition[selectedWeapon] = Math.max(0, weaponCondition[selectedWeapon] - 1);
     nextShotAt = now + weapon.interval;
     updateWeaponHud();
     raycaster.setFromCamera(center, camera);
@@ -2213,6 +2681,15 @@
   }
 
   function editBlock(event) {
+    if (event.button === 2) {
+      raycaster.setFromCamera(center, camera);
+      const tableHit = raycaster.intersectObjects(blockGroup.children, false)[0];
+      if (tableHit && tableHit.distance <= 5 &&
+          tableHit.object.userData.blocks[tableHit.instanceId].t === 10) {
+        openInventory();
+        return;
+      }
+    }
     const remove = event.button === 0;
     if (remove) {
       if (pendingBreakTimer) return;
@@ -2238,6 +2715,7 @@
   }
 
   function spawnBreakAnimation(block) {
+    playSound("mine");
     const palette = textureColors[textureNames[block.t]] || ["#a3a998"];
     for (let index = 0; index < 8; index++) {
       const fragment = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.13),
@@ -2303,6 +2781,7 @@
     }
   }
 
+  world.addEventListener("contextmenu", event => event.preventDefault());
   document.querySelector("#create-room").addEventListener("click", createOffer);
   document.querySelector("#join-room").addEventListener("click", joinRoom);
   document.querySelector("#copy-code").addEventListener("click", copyInviteCode);
@@ -2326,6 +2805,9 @@
       console.error("No se pudo guardar el modo creativo.", error);
     }
     window.voxelSetCreative(creativeMode);
+    let savedQuality = "medium";
+    try { savedQuality = localStorage.getItem("voxel-graphics-quality") || "medium"; } catch (error) {}
+    applyGraphicsQuality(savedQuality, false);
     applyWeaponAccessories();
     ammoWeaponNames.forEach(weapon => {
       ammo[weapon] = creativeMode ? magazines[weapon] : 0;
@@ -2372,7 +2854,7 @@
   document.addEventListener("mousemove", event => {
     if (document.pointerLockElement !== world) return;
     yaw -= event.movementX * 0.0022;
-    pitch = Math.max(-1.35, Math.min(1.35, pitch - event.movementY * 0.0022));
+    pitch = Math.max(-1.56, Math.min(1.56, pitch - event.movementY * 0.0022));
   });
 
   document.addEventListener("keydown", event => {
@@ -2424,6 +2906,14 @@
       useMedkit();
       return;
     }
+    if (action === "drop") {
+      dropQuickItem();
+      return;
+    }
+    if (action.startsWith("slot") && /^slot[1-5]$/.test(action)) {
+      activateQuickSlot(Number(action.slice(4)) - 1);
+      return;
+    }
     if (action === "inventory") {
       event.preventDefault();
       if (inventoryPanel.classList.contains("hidden")) openInventory();
@@ -2466,6 +2956,21 @@
   });
   document.addEventListener("contextmenu", event => event.preventDefault());
 
+  quickbar.querySelectorAll("[data-quick-slot]").forEach(button => {
+    const slot = Number(button.dataset.quickSlot);
+    button.addEventListener("mousedown", event => event.stopPropagation());
+    button.addEventListener("click", () => activateQuickSlot(slot));
+    if (slot === 0) {
+      button.addEventListener("dragover", event => { event.preventDefault(); button.classList.add("drag-over"); });
+      button.addEventListener("dragleave", () => button.classList.remove("drag-over"));
+      button.addEventListener("drop", event => {
+        event.preventDefault();
+        button.classList.remove("drag-over");
+        const key = event.dataTransfer.getData("text/plain");
+        if (inventoryEntryCache.has(key)) saveQuickbarItem(key);
+      });
+    }
+  });
   document.querySelectorAll("[data-slot]").forEach(slot => {
     slot.addEventListener("click", () => selectBoundWeapon(slot.dataset.slot));
   });
@@ -2485,7 +2990,7 @@
   world.addEventListener("pointermove", event => {
     if (event.pointerId !== touchLookPointer) return;
     yaw -= (event.clientX - touchLookX) * 0.006;
-    pitch = Math.max(-1.35, Math.min(1.35,
+    pitch = Math.max(-1.56, Math.min(1.56,
       pitch - (event.clientY - touchLookY) * 0.006));
     touchLookX = event.clientX;
     touchLookY = event.clientY;
@@ -2541,6 +3046,7 @@
         if (!hasEnteredGame || state.health <= 0) return;
         if (action === "inventory") openInventory();
         else if (action === "medkit") useMedkit();
+        else if (action === "grenade") useGrenade();
         else if (action === "aim") setAiming(true);
         else if (action === "jump") keys.add("jump");
         else if (action === "fire") {
@@ -2590,6 +3096,14 @@
       if (dx * dx + dy * dy + dz * dz > 2.25) return;
       const collected = window.voxelCollectPickup(id);
       if (!collected) return;
+      if (collected <= -100) {
+        toast("Granada recogida");
+        updateWeaponHud();
+        if (!inventoryPanel.classList.contains("hidden")) renderInventory();
+        send({ type: "pickup", id });
+        renderWorld();
+        return;
+      }
       if (collected < 0) {
         state = JSON.parse(window.voxelTick(0, 0, yaw));
         toast("Botiquín recogido");
@@ -2597,6 +3111,21 @@
         if (!inventoryPanel.classList.contains("hidden")) renderInventory();
         send({ type: "pickup", id });
         renderWorld();
+        return;
+      }
+      if (collected >= 100000) {
+        const recipe = Math.floor((collected - 100000) / 1000);
+        const condition = (collected - 100000) % 1000;
+        const weapon = Object.keys(weaponSettings).find(key => weaponSettings[key].recipe === recipe);
+        if (weapon) {
+          weaponCondition[weapon] = Math.max(1, Math.min(100, condition));
+          reserveAmmo[weapon] = Math.min(999, reserveAmmo[weapon] + Math.max(5, Math.round(condition / 4)));
+          toast(`Arma recuperada: ${weaponSettings[weapon].label} · ${weaponCondition[weapon]}% de estado`);
+        }
+        send({ type: "pickup", id });
+        renderWorld();
+        updateWeaponHud();
+        if (!inventoryPanel.classList.contains("hidden")) renderInventory();
         return;
       }
       const weapon = ammoWeaponNames[Math.floor(collected / 100) - 1];
@@ -2619,10 +3148,15 @@
       let type = 0;
       let amount = 0;
       mesh.userData.drops.forEach(drop => {
-        const collected = window.voxelCollectDrop(drop.id);
+        const collected = JSON.parse(window.voxelCollectDrop(drop.id));
         if (!collected) return;
-        type = Math.floor(collected / 100);
-        amount += collected % 100;
+        type = collected.type;
+        amount += collected.amount;
+        if (type >= 40 && type <= 71) {
+          const recipe = type - 40;
+          const weapon = Object.keys(weaponSettings).find(key => weaponSettings[key].recipe === recipe);
+          if (weapon) weaponCondition[weapon] = Math.max(1, Math.min(100, collected.amount));
+        }
         send({ type: "drop-collected", id: drop.id });
       });
       if (!amount) return;
@@ -2631,7 +3165,9 @@
       if (!inventoryPanel.classList.contains("hidden")) renderInventory();
       const block = blockTypes.find(item => item.id === type);
       const resource = type === 7 ? "Hierro" : type === 8 ? "Cobre" : type === 9 ? "Carbón"
-        : block ? block.name : "objeto";
+        : type === 17 ? "Estaño" : type === 18 ? "Plomo" : type === 19 ? "Uranio"
+          : type === 20 ? "Botiquín" : type === 21 ? "Ración" : type === 22 ? "Agua"
+            : type === 23 ? "Granada" : type >= 40 ? "equipo" : block ? block.name : "objeto";
       toast(`Recogido: ${resource}${amount > 1 ? ` ×${amount}` : ""}`);
     });
   }
@@ -2678,6 +3214,7 @@
       lastPacket = now;
     }
     document.querySelector("#health").textContent = `♥ ${state.health}`;
+    updateSurvivalHud();
     if (state.health <= 0 && !deathScreenShown) {
       deathScreenShown = true;
       firing = false;
@@ -2688,6 +3225,57 @@
     drawMinimap();
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
+  }
+
+  const graphicsProfiles = {
+    low: { chunks: 1, fogNear: 22, fogFar: 38, cameraFar: 42 },
+    medium: { chunks: 2, fogNear: 34, fogFar: 62, cameraFar: 72 },
+    high: { chunks: 3, fogNear: 48, fogFar: 96, cameraFar: 108 }
+  };
+
+  function applyGraphicsQuality(value, persist = true) {
+    const selected = graphicsProfiles[value] ? value : "medium";
+    const profile = graphicsProfiles[selected];
+    graphicsQuality.value = selected;
+    scene.fog.near = profile.fogNear;
+    scene.fog.far = profile.fogFar;
+    camera.far = profile.cameraFar;
+    camera.updateProjectionMatrix();
+    if (persist) {
+      try { localStorage.setItem("voxel-graphics-quality", selected); } catch (error) {}
+    }
+    if (window.voxelSetRenderDistance) window.voxelSetRenderDistance(profile.chunks);
+    worldSignature = -1;
+    renderWorld();
+  }
+
+  graphicsQuality.addEventListener("change", () => applyGraphicsQuality(graphicsQuality.value));
+
+  let audioContext = null;
+  function playSound(kind = "tap") {
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      audioContext ||= new AudioContextClass();
+      if (audioContext.state === "suspended") audioContext.resume();
+      const presets = { mine: [180, 0.07], craft: [520, 0.13], shot: [95, 0.09],
+        pickup: [760, 0.08], warning: [250, 0.18] };
+      const [frequency, duration] = presets[kind] || [320, 0.06];
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      oscillator.type = kind === "shot" ? "sawtooth" : "triangle";
+      oscillator.frequency.setValueAtTime(frequency, audioContext.currentTime);
+      oscillator.frequency.exponentialRampToValueAtTime(Math.max(45, frequency * 0.58),
+        audioContext.currentTime + duration);
+      gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.07, audioContext.currentTime + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + duration);
+      oscillator.connect(gain).connect(audioContext.destination);
+      oscillator.start();
+      oscillator.stop(audioContext.currentTime + duration + 0.01);
+    } catch (error) {
+      console.debug("Audio procedural no disponible", error);
+    }
   }
 
   window.startVoxelClient = () => {

@@ -13,7 +13,7 @@ import java.util.Set;
 
 public final class Game {
     private static final int CHUNK_SIZE = 16;
-    private static final int LOAD_RADIUS = 2;
+    private static int loadRadius = 2;
     private static final double STEP_HEIGHT = 1.0;
     private static final double PLAYER_RADIUS = 0.28;
     private static final double PLAYER_HEIGHT = 1.8;
@@ -35,7 +35,10 @@ public final class Game {
     private static final byte GLASS = 14;
     private static final byte GRAVEL = 15;
     private static final byte CRYSTAL = 16;
-    private static final int MEDKIT_SLOT = 17;
+    private static final byte TIN_ORE = 17;
+    private static final byte LEAD_ORE = 18;
+    private static final byte URANIUM_ORE = 19;
+    private static final int MEDKIT_SLOT = 20;
     private static int worldWidth = 128;
     private static int worldHeight = 64;
     private static int worldDepth = 128;
@@ -48,10 +51,14 @@ public final class Game {
     private static int nextFallingId = 1;
     private static int lastSpawnPoint = -1;
     private static Drop latestDrop;
-    private static final int[] inventory = new int[18];
-    private static final int[] resources = new int[3];
-    private static final boolean[] crafted = new boolean[19];
+    private static final int FOOD_SLOT = 21;
+    private static final int WATER_SLOT = 22;
+    private static final int GRENADE_SLOT = 23;
+    private static final int[] inventory = new int[24];
+    private static final int[] resources = new int[6];
+    private static final boolean[] crafted = new boolean[32];
     private static int selectedPickaxe;
+    private static int selectedArmor;
     private static final StringBuilder editHistory = new StringBuilder("[");
     private static boolean firstEdit = true;
     private static boolean initialized;
@@ -65,11 +72,19 @@ public final class Game {
     private static double verticalVelocity;
     private static boolean grounded = true;
     private static boolean jumpWasDown;
+    private static boolean vehicleActive;
+    private static int gasoline = 0;
+    private static double vehicleFuelClock;
     private static double fallStartFeet;
     private static double opponentX = -100;
     private static double opponentY;
     private static double opponentZ = -100;
     private static int health = 100;
+    private static int hunger = 100;
+    private static int thirst = 100;
+    private static double hungerClock;
+    private static double thirstClock;
+    private static double starvationClock;
 
     private Game() { }
 
@@ -136,10 +151,13 @@ public final class Game {
                             : (by >= top - 3 ? (beach ? SAND : DIRT) : STONE);
                     if (material == STONE) {
                         double ore = (randomValue(bx, bz + by * 997, 9001) + 1) * 0.5;
-                        if (by < worldHeight / 5 && ore > 0.9988) material = CRYSTAL;
-                        else if (ore > 0.989) material = COPPER_ORE;
-                        else if (ore > 0.975) material = IRON_ORE;
-                        else if (ore > 0.94) material = COAL_ORE;
+                        if (by < worldHeight / 5 && ore > 0.9992) material = CRYSTAL;
+                        else if (by < worldHeight / 3 && ore > 0.995) material = URANIUM_ORE;
+                        else if (ore > 0.986) material = LEAD_ORE;
+                        else if (ore > 0.974) material = TIN_ORE;
+                        else if (ore > 0.963) material = COPPER_ORE;
+                        else if (ore > 0.949) material = IRON_ORE;
+                        else if (ore > 0.925) material = COAL_ORE;
                     }
                     chunk.set(bx - startX, by, bz - startZ, material, false);
                 }
@@ -172,6 +190,8 @@ public final class Game {
             }
         }
 
+        generateCityInChunk(chunk, startX, startZ, endX, endZ);
+
         for (Map.Entry<Long, Byte> edit : editedBlocks.entrySet()) {
             int bx = (int) (edit.getKey() >> 20);
             int by = (int) ((edit.getKey() >> 10) & 1023);
@@ -195,6 +215,59 @@ public final class Game {
                     terrainHeight(pickupX, pickupZ) + 1.0, pickupZ + 0.5, weapon, amount));
         }
         chunkRevision++;
+    }
+
+    private static void generateCityInChunk(Chunk chunk, int startX, int startZ, int endX, int endZ) {
+        int cityMinX = worldWidth / 2 - 36;
+        int cityMinZ = worldDepth / 2 - 36;
+        for (int bx = Math.max(startX, cityMinX); bx < Math.min(endX, cityMinX + 72); bx++) {
+            for (int bz = Math.max(startZ, cityMinZ); bz < Math.min(endZ, cityMinZ + 72); bz++) {
+                int relX = bx - cityMinX;
+                int relZ = bz - cityMinZ;
+                int cellX = relX / 18;
+                int cellZ = relZ / 18;
+                int localX = relX % 18;
+                int localZ = relZ % 18;
+                int cellSeed = cellX * 37 + cellZ * 71 + 19;
+                if ((cellSeed & 3) == 0 || localX < 4 || localX > 13 || localZ < 4 || localZ > 13) continue;
+                int centerX = cityMinX + cellX * 18 + 9;
+                int centerZ = cityMinZ + cellZ * 18 + 9;
+                int baseY = terrainHeight(centerX, centerZ) + 1;
+                int height = 3 + Math.abs(cellSeed * 13) % 4;
+                boolean edge = localX == 4 || localX == 13 || localZ == 4 || localZ == 13;
+                boolean insideFootprint = localX >= 4 && localX <= 13 && localZ >= 4 && localZ <= 13;
+                if (!insideFootprint) continue;
+                int variation = Math.abs(cellSeed + bx * 11 + bz * 7);
+                byte wall = (cellSeed & 1) == 0 ? BRICKS : COBBLESTONE;
+                if (localX == 8 && localZ == 8 && cellSeed % 5 != 0) {
+                    int pickupId = worldWidth * worldDepth + cellX * 16 + cellZ;
+                    if (!collectedPickups.contains(pickupId) && !pickups.containsKey(pickupId)) {
+                        int lootRoll = Math.abs(cellSeed) % 8;
+                        int weapon = lootRoll == 0 ? 7 : lootRoll == 1 ? 6 : 8 + (lootRoll % 5);
+                        int condition = 22 + Math.abs(cellSeed * 29) % 79;
+                        int amount = weapon == 6 || weapon == 7 ? 1 : condition;
+                        pickups.put(pickupId, new Pickup(pickupId, centerX + 0.5,
+                                baseY + 1.15, centerZ + 0.5, weapon, amount));
+                    }
+                }
+                if (!edge) {
+                    if (baseY < worldHeight - 1) chunk.set(bx - startX, baseY, bz - startZ, PLANKS, false);
+                    continue;
+                }
+                for (int by = baseY; by <= Math.min(worldHeight - 1, baseY + height); by++) {
+                    boolean floor = by == baseY;
+                    boolean top = by == baseY + height;
+                    boolean wallLayer = edge && !top && !floor;
+                    boolean windowGap = wallLayer && by >= baseY + 2 &&
+                        ((localX == 4 || localX == 13) ? (localZ == 7 || localZ == 10)
+                            : (localX == 7 || localX == 10));
+                    boolean brokenPatch = wallLayer && by == baseY + 1 && variation % 19 == 0;
+                    if (windowGap || brokenPatch || (!floor && !top && !wallLayer)) continue;
+                    byte material = floor ? PLANKS : top ? (cellSeed % 3 == 0 ? WOOD : BRICKS) : wall;
+                    chunk.set(bx - startX, by, bz - startZ, material, false);
+                }
+            }
+        }
     }
 
     private static int terrainHeight(int bx, int bz) {
@@ -246,10 +319,10 @@ public final class Game {
     private static void updateLoadedChunks() {
         int centerX = (int) x / CHUNK_SIZE;
         int centerZ = (int) z / CHUNK_SIZE;
-        for (int cx = Math.max(0, centerX - LOAD_RADIUS);
-                cx <= Math.min((worldWidth - 1) / CHUNK_SIZE, centerX + LOAD_RADIUS); cx++) {
-            for (int cz = Math.max(0, centerZ - LOAD_RADIUS);
-                    cz <= Math.min((worldDepth - 1) / CHUNK_SIZE, centerZ + LOAD_RADIUS); cz++) {
+        for (int cx = Math.max(0, centerX - loadRadius);
+                cx <= Math.min((worldWidth - 1) / CHUNK_SIZE, centerX + loadRadius); cx++) {
+            for (int cz = Math.max(0, centerZ - loadRadius);
+                    cz <= Math.min((worldDepth - 1) / CHUNK_SIZE, centerZ + loadRadius); cz++) {
                 if (!chunks.containsKey(chunkKey(cx, cz))) generateChunk(cx, cz);
             }
         }
@@ -258,7 +331,7 @@ public final class Game {
             int key = iterator.next().getKey();
             int cx = key / 1024;
             int cz = key % 1024;
-            if (Math.abs(cx - centerX) > LOAD_RADIUS || Math.abs(cz - centerZ) > LOAD_RADIUS) {
+            if (Math.abs(cx - centerX) > loadRadius || Math.abs(cz - centerZ) > loadRadius) {
                 iterator.remove();
                 Iterator<Map.Entry<Integer, Pickup>> pickupIterator = pickups.entrySet().iterator();
                 while (pickupIterator.hasNext()) {
@@ -557,6 +630,41 @@ public final class Game {
                 + ",\"amount\":" + drop.amount + "}";
     }
 
+    private static void updateSurvival(double dt) {
+        if (creativeMode) {
+            hunger = 100;
+            thirst = 100;
+            gasoline = Math.max(gasoline, 25);
+            return;
+        }
+        hungerClock += dt;
+        thirstClock += dt;
+        if (hungerClock >= 75.0) {
+            hunger = Math.max(0, hunger - (int) (hungerClock / 75.0));
+            hungerClock %= 75.0;
+        }
+        if (thirstClock >= 55.0) {
+            thirst = Math.max(0, thirst - (int) (thirstClock / 55.0));
+            thirstClock %= 55.0;
+        }
+        if (hunger == 0 || thirst == 0) {
+            starvationClock += dt;
+            if (starvationClock >= 3.0) {
+                health = Math.max(0, health - 1);
+                starvationClock = 0;
+            }
+        } else {
+            starvationClock = 0;
+        }
+    }
+
+    @JSExport
+    public static void voxelSetRenderDistance(int chunks) {
+        loadRadius = Math.max(1, Math.min(3, chunks));
+        updateLoadedChunks();
+        chunkRevision++;
+    }
+
     @JSExport
     public static String voxelTick(double dt, int input, double viewYaw) {
         yaw = viewYaw;
@@ -568,7 +676,7 @@ public final class Game {
             if (length > 0) {
                 forward /= length;
                 side /= length;
-                double speed = ((input & 16) != 0 ? 7.0 : 4.5) * dt;
+                double speed = (vehicleActive ? 10.0 : ((input & 16) != 0 ? 7.0 : 4.5)) * dt;
                 double nextX = x + (-Math.sin(yaw) * forward + Math.cos(yaw) * side) * speed;
                 double nextZ = z + (-Math.cos(yaw) * forward - Math.sin(yaw) * side) * speed;
                 double feetY = y - EYE_HEIGHT;
@@ -635,7 +743,7 @@ public final class Game {
                 if (landed) {
                     double fallDistance = fallStartFeet - (y - EYE_HEIGHT);
                     int fallDamage = Math.max(0, (int) Math.floor((fallDistance - 3.0) * 10.0));
-                    if (!creativeMode) health = Math.max(0, health - fallDamage);
+                    applyDamage(fallDamage);
                 }
             } else {
                 y = floor;
@@ -645,8 +753,18 @@ public final class Game {
         }
         updateFallingStacks(dt);
         updateDropPhysics(dt);
+        updateSurvival(dt);
+        if (vehicleActive) {
+            vehicleFuelClock += dt;
+            if (vehicleFuelClock >= 12.0 && gasoline > 0) {
+                gasoline--;
+                vehicleFuelClock = 0;
+            }
+            if (gasoline <= 0) vehicleActive = false;
+        }
         return "{\"x\":" + x + ",\"y\":" + y + ",\"z\":" + z
-                + ",\"yaw\":" + yaw + ",\"health\":" + health + "}";
+                + ",\"yaw\":" + yaw + ",\"health\":" + health
+                + ",\"hunger\":" + hunger + ",\"thirst\":" + thirst + "}";
     }
 
     @JSExport
@@ -759,9 +877,9 @@ public final class Game {
     }
 
     private static int requiredPickaxeLevel(int block) {
-        if (block == STONE || block == COAL_ORE || block == COBBLESTONE) return 1;
-        if (block == COPPER_ORE || block == IRON_ORE) return 2;
-        if (block == CRYSTAL) return 3;
+        if (block == STONE || block == COAL_ORE || block == COBBLESTONE || block == TIN_ORE) return 1;
+        if (block == COPPER_ORE || block == IRON_ORE || block == LEAD_ORE) return 2;
+        if (block == CRYSTAL || block == URANIUM_ORE) return 3;
         return 0;
     }
 
@@ -774,14 +892,118 @@ public final class Game {
 
     @JSExport
     public static boolean voxelSelectPickaxe(int recipe) {
-        if ((recipe != 3 && recipe != 14 && recipe != 15) || !crafted[recipe]) return false;
-        selectedPickaxe = recipe;
+        boolean pickaxe = recipe == 3 || recipe == 14 || recipe == 15;
+        boolean otherTool = recipe == 2 || recipe == 4 || (recipe >= 19 && recipe <= 28);
+        if ((!pickaxe && !otherTool) || recipe >= crafted.length || !crafted[recipe]) return false;
+        selectedPickaxe = pickaxe ? recipe : 0;
         return true;
     }
 
     @JSExport
     public static boolean voxelCanMine(int block) {
         return creativeMode || requiredPickaxeLevel(block) <= pickaxeLevel();
+    }
+
+    @JSExport
+    public static boolean voxelToggleVehicle() {
+        if (vehicleActive) {
+            vehicleActive = false;
+            return true;
+        }
+        if (gasoline <= 0) return false;
+        vehicleActive = true;
+        return true;
+    }
+
+    @JSExport
+    public static boolean voxelCraftSupply(int kind) {
+        if (!nearCraftingTable() && !creativeMode) return false;
+        if (kind == 1) {
+            if (!creativeMode && (inventory[PLANKS] < 1 || resources[2] < 1
+                    || !canAddStack(inventory[FOOD_SLOT], 1, 10))) return false;
+            if (!creativeMode) { inventory[PLANKS]--; resources[2]--; }
+            inventory[FOOD_SLOT] = Math.min(99, inventory[FOOD_SLOT] + 1);
+            return true;
+        }
+        if (kind == 2) {
+            if (!creativeMode && (inventory[GLASS] < 1 || inventory[SAND] < 1
+                    || !canAddStack(inventory[WATER_SLOT], 1, 10))) return false;
+            if (!creativeMode) { inventory[GLASS]--; inventory[SAND]--; }
+            inventory[WATER_SLOT] = Math.min(99, inventory[WATER_SLOT] + 1);
+            return true;
+        }
+        return false;
+    }
+
+    @JSExport
+    public static boolean voxelUseSupply(int kind) {
+        if (kind == 1 && inventory[FOOD_SLOT] > 0 && hunger < 100) {
+            inventory[FOOD_SLOT]--;
+            hunger = Math.min(100, hunger + 35);
+            return true;
+        }
+        if (kind == 2 && inventory[WATER_SLOT] > 0 && thirst < 100) {
+            inventory[WATER_SLOT]--;
+            thirst = Math.min(100, thirst + 45);
+            return true;
+        }
+        return false;
+    }
+
+    @JSExport
+    public static boolean voxelCanCraftFuel() {
+        return creativeMode || (nearCraftingTable() && resources[1] >= 4 && resources[2] >= 2);
+    }
+
+    @JSExport
+    public static boolean voxelCraftFuel() {
+        if (!voxelCanCraftFuel()) return false;
+        if (!creativeMode) {
+            resources[1] -= 4;
+            resources[2] -= 2;
+        }
+        gasoline = Math.min(99, gasoline + 5);
+        return true;
+    }
+
+    @JSExport
+    public static String voxelVehicleState() {
+        return "{\"active\":" + vehicleActive + ",\"fuel\":" + gasoline + "}";
+    }
+
+    @JSExport
+    public static int voxelArmorLevel() {
+        int recipe = selectedArmor;
+        if (recipe >= 29 && recipe <= 31 && crafted[recipe]) return recipe - 28;
+        return crafted[31] ? 3 : crafted[30] ? 2 : crafted[29] ? 1 : 0;
+    }
+
+    @JSExport
+    public static boolean voxelEquipArmor(int recipe) {
+        if (recipe < 29 || recipe > 31 || !crafted[recipe]) return false;
+        selectedArmor = recipe;
+        return true;
+    }
+
+    @JSExport
+    public static int voxelGrenadeCount() {
+        return inventory[GRENADE_SLOT];
+    }
+
+    @JSExport
+    public static boolean voxelUseGrenade() {
+        if (inventory[GRENADE_SLOT] <= 0) return false;
+        if (!creativeMode) inventory[GRENADE_SLOT]--;
+        return true;
+    }
+
+    private static void applyDamage(int amount) {
+        if (creativeMode || amount <= 0) return;
+        int armor = voxelArmorLevel();
+        int damage = armor == 3 ? Math.max(1, amount / 2)
+                : armor == 2 ? Math.max(1, amount * 2 / 3)
+                : armor == 1 ? Math.max(1, amount * 4 / 5) : amount;
+        health = Math.max(0, health - damage);
     }
 
     @JSExport
@@ -792,19 +1014,97 @@ public final class Game {
         for (int index = 0; index < crafted.length; index++) crafted[index] = false;
         selectedPickaxe = 0;
         health = 100;
+        hunger = 100;
+        thirst = 100;
+        hungerClock = 0;
+        thirstClock = 0;
+        starvationClock = 0;
         if (!creativeMode) return;
         for (int type = GRASS; type <= CRYSTAL; type++) {
             if (isPlaceable(type)) inventory[type] = 999;
         }
         inventory[MEDKIT_SLOT] = 999;
+        inventory[FOOD_SLOT] = 999;
+        inventory[WATER_SLOT] = 999;
+        inventory[GRENADE_SLOT] = 999;
         for (int index = 0; index < resources.length; index++) resources[index] = 999;
         for (int index = 1; index < crafted.length; index++) crafted[index] = true;
         selectedPickaxe = 3;
+        selectedArmor = 31;
     }
 
     @JSExport
     public static boolean voxelIsCreative() {
         return creativeMode;
+    }
+
+    private static int ceilStack(int count, int stackSize) {
+        if (count <= 0) return 0;
+        int stacks = (count + stackSize - 1) / stackSize;
+        if (stacks <= 1) return 1;
+        if (stacks <= 2) return 2;
+        if (stacks <= 4) return 4;
+        if (stacks <= 8) return 8;
+        if (stacks <= 16) return 16;
+        return 32;
+    }
+
+    private static boolean isEquipmentRecipe(int recipe) {
+        return recipe == 2 || recipe == 3 || recipe == 4 || (recipe >= 5 && recipe <= 7)
+                || recipe == 12 || recipe == 13 || recipe == 14 || recipe == 15
+                || (recipe >= 19 && recipe <= 31);
+    }
+
+    private static int equipmentSlots(int recipe) {
+        return recipe >= 29 && recipe <= 31 ? 4
+                : recipe == 5 || recipe == 6 || recipe == 7 || recipe == 12 || recipe == 13 ? 4 : 2;
+    }
+
+    private static int inventoryUsedSlots() {
+        int used = 0;
+        for (int type = 1; type <= 19; type++) {
+            if (isPlaceable(type)) used += ceilStack(inventory[type], 64);
+        }
+        for (int amount : resources) used += ceilStack(amount, 99);
+        used += ceilStack(inventory[MEDKIT_SLOT], 10);
+        used += ceilStack(inventory[FOOD_SLOT], 10);
+        used += ceilStack(inventory[WATER_SLOT], 10);
+        used += ceilStack(inventory[GRENADE_SLOT], 5);
+        for (int recipe = 2; recipe < crafted.length; recipe++) {
+            if (crafted[recipe] && isEquipmentRecipe(recipe)) used += equipmentSlots(recipe);
+        }
+        return used;
+    }
+
+    private static boolean canAddStack(int current, int amount, int stackSize) {
+        return creativeMode || inventoryUsedSlots() - ceilStack(current, stackSize)
+                + ceilStack(current + amount, stackSize) <= 32;
+    }
+
+    private static boolean canReceiveDrop(Drop drop) {
+        int type = drop.type;
+        if (type >= 40 && type <= 71) {
+            int recipe = type - 40;
+            return recipe >= 2 && recipe <= 31 && (crafted[recipe]
+                    || inventoryUsedSlots() + equipmentSlots(recipe) <= 32);
+        }
+        if (type == IRON_ORE) return resources[0] + drop.amount <= 999 && canAddStack(resources[0], drop.amount, 99);
+        if (type == COPPER_ORE) return resources[1] + drop.amount <= 999 && canAddStack(resources[1], drop.amount, 99);
+        if (type == COAL_ORE) return resources[2] + drop.amount <= 999 && canAddStack(resources[2], drop.amount, 99);
+        if (type == TIN_ORE) return resources[3] + drop.amount <= 999 && canAddStack(resources[3], drop.amount, 99);
+        if (type == LEAD_ORE) return resources[4] + drop.amount <= 999 && canAddStack(resources[4], drop.amount, 99);
+        if (type == URANIUM_ORE) return resources[5] + drop.amount <= 999 && canAddStack(resources[5], drop.amount, 99);
+        if (type == MEDKIT_SLOT) return inventory[MEDKIT_SLOT] + drop.amount <= 999 && canAddStack(inventory[MEDKIT_SLOT], drop.amount, 10);
+        if (type == FOOD_SLOT) return inventory[FOOD_SLOT] + drop.amount <= 999 && canAddStack(inventory[FOOD_SLOT], drop.amount, 10);
+        if (type == WATER_SLOT) return inventory[WATER_SLOT] + drop.amount <= 999 && canAddStack(inventory[WATER_SLOT], drop.amount, 10);
+        if (type == GRENADE_SLOT) return inventory[GRENADE_SLOT] + drop.amount <= 999 && canAddStack(inventory[GRENADE_SLOT], drop.amount, 5);
+        if (isPlaceable(type)) return inventory[type] + drop.amount <= 999 && canAddStack(inventory[type], drop.amount, 64);
+        return false;
+    }
+
+    @JSExport
+    public static int voxelInventoryUsedSlots() {
+        return inventoryUsedSlots();
     }
 
     @JSExport
@@ -819,16 +1119,29 @@ public final class Game {
 
     @JSExport
     public static String voxelResources() {
-        return "[" + resources[0] + "," + resources[1] + "," + resources[2] + "]";
+        StringBuilder json = new StringBuilder("[");
+        for (int index = 0; index < resources.length; index++) {
+            if (index > 0) json.append(',');
+            json.append(resources[index]);
+        }
+        return json.append(']').toString();
     }
 
     @JSExport
     public static boolean voxelCanCraft(int recipe) {
-        if (recipe < 1 || recipe > 18) return false;
+        if (recipe < 1 || recipe > 31) return false;
         if (creativeMode) return true;
         boolean repeatable = recipe == 1 || (recipe >= 8 && recipe <= 11);
         if (!repeatable && crafted[recipe]) return false;
         if (((recipe >= 2 && recipe <= 7) || recipe >= 12) && !nearCraftingTable()) return false;
+        if (creativeMode) return true;
+        if (recipe == 1 && !canAddStack(inventory[CRAFTING_TABLE], 1, 64)) return false;
+        if (recipe == 8 && !canAddStack(inventory[PLANKS], 4, 64)) return false;
+        if (recipe == 9 && !canAddStack(inventory[COBBLESTONE], 4, 64)) return false;
+        if (recipe == 10 && !canAddStack(inventory[BRICKS], 4, 64)) return false;
+        if (recipe == 11 && !canAddStack(inventory[GLASS], 4, 64)) return false;
+        if (isEquipmentRecipe(recipe) && !crafted[recipe]
+                && inventoryUsedSlots() + equipmentSlots(recipe) > 32) return false;
         if (recipe == 1) return inventory[WOOD] >= 4;
         if (recipe == 2) return resources[0] >= 2 && inventory[WOOD] >= 1;
         if (recipe == 3 || recipe == 4) return resources[0] >= 3 && inventory[WOOD] >= 2;
@@ -848,6 +1161,19 @@ public final class Game {
         if (recipe == 16) return resources[0] >= 3 && resources[1] >= 2;
         if (recipe == 17) return resources[0] >= 4 && resources[1] >= 3 && resources[2] >= 1;
         if (recipe == 18) return resources[0] >= 2 && resources[1] >= 4;
+        if (recipe == 19) return inventory[PLANKS] >= 2 && inventory[WOOD] >= 1;
+        if (recipe == 20) return inventory[COBBLESTONE] >= 2 && inventory[WOOD] >= 1;
+        if (recipe == 21) return inventory[PLANKS] >= 3 && inventory[WOOD] >= 1;
+        if (recipe == 22) return inventory[COBBLESTONE] >= 3 && inventory[WOOD] >= 1;
+        if (recipe == 23) return inventory[PLANKS] >= 1 && inventory[WOOD] >= 1;
+        if (recipe == 24) return inventory[COBBLESTONE] >= 1 && inventory[WOOD] >= 1;
+        if (recipe == 25) return resources[0] >= 2 && inventory[WOOD] >= 1;
+        if (recipe == 26) return inventory[PLANKS] >= 2 && inventory[WOOD] >= 1;
+        if (recipe == 27) return inventory[COBBLESTONE] >= 2 && inventory[WOOD] >= 1;
+        if (recipe == 28) return resources[0] >= 2 && inventory[WOOD] >= 1;
+        if (recipe == 29) return resources[1] >= 4 && resources[2] >= 1 && inventory[WOOD] >= 2;
+        if (recipe == 30) return resources[0] >= 6 && resources[1] >= 2 && inventory[WOOD] >= 2;
+        if (recipe == 31) return resources[0] >= 8 && resources[5] >= 1 && inventory[WOOD] >= 2;
         return resources[0] >= 8 && resources[1] >= 5
                 && resources[2] >= 3 && inventory[WOOD] >= 2;
     }
@@ -917,6 +1243,36 @@ public final class Game {
         } else if (recipe == 18) {
             resources[0] -= 2;
             resources[1] -= 4;
+        } else if (recipe == 19 || recipe == 26) {
+            inventory[PLANKS] -= recipe == 19 ? 2 : 2;
+            inventory[WOOD]--;
+        } else if (recipe == 20 || recipe == 24 || recipe == 27) {
+            inventory[COBBLESTONE] -= recipe == 20 ? 2 : recipe == 24 ? 1 : 2;
+            inventory[WOOD]--;
+        } else if (recipe == 21) {
+            inventory[PLANKS] -= 3;
+            inventory[WOOD]--;
+        } else if (recipe == 22) {
+            inventory[COBBLESTONE] -= 3;
+            inventory[WOOD]--;
+        } else if (recipe == 23) {
+            inventory[PLANKS]--;
+            inventory[WOOD]--;
+        } else if (recipe == 25 || recipe == 28) {
+            resources[0] -= 2;
+            inventory[WOOD]--;
+        } else if (recipe == 29) {
+            resources[1] -= 4;
+            resources[2]--;
+            inventory[WOOD] -= 2;
+        } else if (recipe == 30) {
+            resources[0] -= 6;
+            resources[1] -= 2;
+            inventory[WOOD] -= 2;
+        } else if (recipe == 31) {
+            resources[0] -= 8;
+            resources[5]--;
+            inventory[WOOD] -= 2;
         } else {
             resources[0] -= 8;
             resources[1] -= 5;
@@ -924,6 +1280,7 @@ public final class Game {
             inventory[WOOD] -= 2;
         }
         crafted[recipe] = true;
+        if (recipe >= 29 && recipe <= 31) selectedArmor = recipe;
         return true;
     }
 
@@ -986,24 +1343,75 @@ public final class Game {
     @JSExport
     public static void voxelApplyDrop(int id, double dx, double dy, double dz, int type, int amount) {
         if (id < 0 || !inside((int) Math.floor(dx), (int) Math.floor(dy), (int) Math.floor(dz))
-                || type <= AIR || type > CRYSTAL || amount < 1 || amount > 16) return;
+                || type <= AIR || type > 71 || amount < 1 || amount > 999) return;
         if (!drops.containsKey(id)) drops.put(id, new Drop(id, dx, dy, dz, type, amount));
     }
 
     @JSExport
-    public static int voxelCollectDrop(int id) {
-        Drop drop = drops.remove(id);
-        if (drop == null) return 0;
+    public static boolean voxelDropItem(int itemCode, int amount) {
+        if (creativeMode || amount <= 0 || amount > 999) return false;
+        int dropType = itemCode;
+        if (itemCode >= 1 && itemCode <= 19) {
+            if (isPlaceable(itemCode)) {
+                if (inventory[itemCode] < amount) return false;
+                inventory[itemCode] -= amount;
+            } else {
+                int resourceIndex = itemCode == IRON_ORE ? 0 : itemCode == COPPER_ORE ? 1
+                        : itemCode == COAL_ORE ? 2 : itemCode == TIN_ORE ? 3
+                        : itemCode == LEAD_ORE ? 4 : itemCode == URANIUM_ORE ? 5 : -1;
+                if (resourceIndex < 0 || resources[resourceIndex] < amount) return false;
+                resources[resourceIndex] -= amount;
+            }
+        } else if (itemCode >= 20 && itemCode <= 23) {
+            int inventorySlot = itemCode;
+            if (inventory[inventorySlot] < amount) return false;
+            inventory[inventorySlot] -= amount;
+        } else if (itemCode >= 40 && itemCode <= 71) {
+            int recipe = itemCode - 40;
+            if (recipe < 2 || recipe > 31 || !crafted[recipe]) return false;
+            boolean firearm = recipe == 5 || recipe == 6 || recipe == 7 || recipe == 12 || recipe == 13;
+            if (firearm) {
+                if (amount < 1 || amount > 100) amount = 100;
+            } else {
+                amount = 1;
+            }
+            crafted[recipe] = false;
+            if (recipe == selectedPickaxe) selectedPickaxe = 0;
+            if (recipe == selectedArmor) selectedArmor = 0;
+        } else {
+            return false;
+        }
+        int bx = Math.max(1, Math.min(worldWidth - 2, (int) Math.floor(x + Math.sin(yaw) * 1.1)));
+        int by = Math.max(1, Math.min(worldHeight - 2, (int) Math.floor(y - EYE_HEIGHT)));
+        int bz = Math.max(1, Math.min(worldDepth - 2, (int) Math.floor(z + Math.cos(yaw) * 1.1)));
+        createDrop(bx, by, bz, dropType, amount);
+        chunkRevision++;
+        return true;
+    }
+
+    @JSExport
+    public static String voxelCollectDrop(int id) {
+        Drop drop = drops.get(id);
+        if (drop == null || (!creativeMode && !canReceiveDrop(drop))) return "null";
+        drops.remove(id);
         if (!creativeMode) {
             if (drop.type == IRON_ORE) resources[0] = Math.min(999, resources[0] + drop.amount);
             else if (drop.type == COPPER_ORE) resources[1] = Math.min(999, resources[1] + drop.amount);
             else if (drop.type == COAL_ORE) resources[2] = Math.min(999, resources[2] + drop.amount);
-            else if (isPlaceable(drop.type)) {
+            else if (drop.type == TIN_ORE) resources[3] = Math.min(999, resources[3] + drop.amount);
+            else if (drop.type == LEAD_ORE) resources[4] = Math.min(999, resources[4] + drop.amount);
+            else if (drop.type == URANIUM_ORE) resources[5] = Math.min(999, resources[5] + drop.amount);
+            else if (drop.type >= 20 && drop.type <= 23) {
+                inventory[drop.type] = Math.min(999, inventory[drop.type] + drop.amount);
+            } else if (drop.type >= 40 && drop.type <= 71) {
+                int recipe = drop.type - 40;
+                if (recipe >= 2 && recipe <= 31) crafted[recipe] = true;
+            } else if (isPlaceable(drop.type)) {
                 inventory[drop.type] = Math.min(999, inventory[drop.type] + drop.amount);
             }
         }
         chunkRevision++;
-        return drop.type * 100 + drop.amount;
+        return "{\"type\":" + drop.type + ",\"amount\":" + drop.amount + "}";
     }
 
     @JSExport
@@ -1014,13 +1422,31 @@ public final class Game {
 
     @JSExport
     public static int voxelCollectPickup(int id) {
-        Pickup pickup = pickups.remove(id);
+        Pickup pickup = pickups.get(id);
         if (pickup == null) return 0;
+        if (!creativeMode && pickup.weapon == 6 && !canAddStack(inventory[MEDKIT_SLOT], pickup.amount, 10)) return 0;
+        if (!creativeMode && pickup.weapon == 7 && !canAddStack(inventory[GRENADE_SLOT], pickup.amount, 5)) return 0;
+        if (!creativeMode && pickup.weapon >= 8 && pickup.weapon <= 12) {
+            int[] recipesForSpace = { 0, 5, 6, 7, 12, 13 };
+            int recipeForSpace = recipesForSpace[pickup.weapon - 7];
+            if (!crafted[recipeForSpace] && inventoryUsedSlots() + equipmentSlots(recipeForSpace) > 32) return 0;
+        }
+        pickups.remove(id);
         collectedPickups.add(id);
         chunkRevision++;
         if (pickup.weapon == 6) {
             if (!creativeMode) inventory[MEDKIT_SLOT] = Math.min(99, inventory[MEDKIT_SLOT] + pickup.amount);
             return -pickup.amount;
+        }
+        if (pickup.weapon == 7) {
+            if (!creativeMode) inventory[GRENADE_SLOT] = Math.min(99, inventory[GRENADE_SLOT] + pickup.amount);
+            return -100 - pickup.amount;
+        }
+        if (pickup.weapon >= 8 && pickup.weapon <= 12) {
+            int[] recipes = { 0, 5, 6, 7, 12, 13 };
+            int recipe = recipes[pickup.weapon - 7];
+            crafted[recipe] = true;
+            return 100000 + recipe * 1000 + pickup.amount;
         }
         return pickup.weapon * 100 + pickup.amount;
     }
@@ -1049,6 +1475,7 @@ public final class Game {
     public static void voxelAddBlocks(int type, int amount) {
         if (!isPlaceable(type)) return;
         if (type >= inventory.length || amount < 1 || amount > 100) return;
+        if (!canAddStack(inventory[type], amount, 64)) return;
         inventory[type] = creativeMode ? 999 : Math.min(999, inventory[type] + amount);
     }
 
@@ -1114,8 +1541,19 @@ public final class Game {
         double dy = ay - y;
         double dz = az - z;
         if (dx * dx + dy * dy + dz * dz <= 16) {
-            health = Math.max(0, health - (sword ? 40 : 25));
+            applyDamage(sword ? 40 : 25);
         }
+    }
+
+    @JSExport
+    public static void voxelGrenadeHit(double blastX, double blastY, double blastZ) {
+        double dx = x - blastX;
+        double dy = y - blastY;
+        double dz = z - blastZ;
+        double distanceSquared = dx * dx + dy * dy + dz * dz;
+        if (distanceSquared > 64) return;
+        int damage = Math.max(10, (int) Math.round(55 * (1.0 - Math.sqrt(distanceSquared) / 10.0)));
+        applyDamage(damage);
     }
 
     @JSExport
@@ -1127,7 +1565,7 @@ public final class Game {
         else if (weapon == 4) damage = 12;
         else if (weapon == 5) damage = 82;
         else return;
-        health = Math.max(0, health - damage);
+        applyDamage(damage);
     }
 
     @JSExport
@@ -1135,6 +1573,11 @@ public final class Game {
         chooseSpawn(true);
         jumpWasDown = false;
         health = 100;
+        hunger = 100;
+        thirst = 100;
+        hungerClock = 0;
+        thirstClock = 0;
+        starvationClock = 0;
     }
 
     @JSBody(script = "window.startVoxelClient();")

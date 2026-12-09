@@ -10,6 +10,7 @@ body{margin:0;min-width:320px;overflow:hidden}
 .brand strong{display:block;font-size:12px;letter-spacing:2px}
 .brand small{font:10px "DM Mono",monospace;letter-spacing:1.6px;color:#c5d0c3}
 .stats{position:absolute;right:28px;top:25px;display:flex;gap:10px}
+.survival-stats{position:absolute;right:28px;top:70px;display:flex;gap:8px;font:10px "DM Mono",monospace}.survival-stats span{padding:6px 9px;border:1px solid #ffffff35;border-radius:12px;background:#17251edb;color:#e5efdc}
 .stats span{padding:9px 13px;border:1px solid #ffffff36;border-radius:20px;background:#17251e9c;font:12px "DM Mono",monospace}
 #health{color:#ffb5a8}
 .crosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:24px "DM Mono",monospace;color:#fff;text-shadow:0 1px 5px #000}
@@ -162,3 +163,33 @@ footer{margin-top:16px;color:#8f9b90;text-align:center;font-size:10px}
 .craft-result>span{font-size:26px}
 .inventory-item{aspect-ratio:0.74;align-content:stretch}
 .inventory-item .item-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.survival-stats .critical{color:#ff8b79;border-color:#ff8b79;animation:need-pulse 1.2s infinite alternate}@keyframes need-pulse{to{opacity:.55}}
+
+/* Quick-select and 32-cell survival inventory */
+.legacy-hotbar{display:none!important}
+.quickbar{display:flex;gap:5px;pointer-events:auto}
+.quick-slot{position:relative;display:flex;flex:0 0 70px;min-width:0;height:66px;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px;border:1px solid #d8e1c766;border-radius:7px;background:linear-gradient(145deg,#26392eeF,#101912ee);color:#eef4e8;cursor:pointer;box-shadow:0 4px 16px #0007}
+.quick-slot small{position:absolute;top:3px;left:5px;color:#c6d49d;font:9px "DM Mono",monospace}
+.quick-slot b{font-size:20px;line-height:22px;color:#d5efaa}
+.quick-slot em{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:9px "DM Sans",sans-serif;font-style:normal}
+.quick-slot i{position:absolute;right:4px;top:2px;color:#ffe28a;font:normal 9px "DM Mono",monospace}
+.quick-slot.selected{outline:2px solid #d5ef9e;box-shadow:0 0 14px #bce77b66}
+.quick-slot.drag-over{outline:2px solid #bce77b;background:#364b35}
+.inventory-capacity{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0;color:#e3edda;font:11px "DM Mono",monospace}
+.inventory-capacity small{color:#a9b4a5;font:10px "DM Sans",sans-serif}
+.inventory-list{position:relative;display:grid!important;grid-template-columns:repeat(8,minmax(0,1fr))!important;grid-template-rows:repeat(4,minmax(52px,1fr));gap:5px;max-height:none!important;min-height:238px;padding:5px;border:1px solid #ffffff24;border-radius:8px;background:#101813}
+.inventory-slot{grid-row:var(--slot-row);grid-column:var(--slot-col);min-width:0;border:1px solid #ffffff1b;border-radius:5px;background:#d7e3cf08;pointer-events:auto}
+.inventory-slot.occupied{border-color:#d2e4c832;background:#c6d8c60d}
+.inventory-item{z-index:1;grid-column:var(--item-col)/span var(--item-width);grid-row:var(--item-row)/span var(--item-height);display:grid;grid-template-columns:35px minmax(0,1fr);grid-template-rows:1fr auto;align-items:center;gap:2px 5px;min-width:0;min-height:0;padding:5px;border:1px solid #b5c8a941;border-radius:6px;background:linear-gradient(145deg,#304239f2,#18231df2);box-shadow:inset 0 1px #ffffff12;cursor:grab;overflow:hidden}
+.inventory-item .item-icon{grid-row:1/3;display:grid;place-items:center;width:32px;height:32px;border:1px solid #dce7ce30;border-radius:5px;background:#111a16;color:#d9edb6;font-size:20px}
+.inventory-item .item-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#edf2e8;font:10px "DM Sans",sans-serif}
+.inventory-item .item-count{color:#d9cb8d;font:10px "DM Mono",monospace}
+.inventory-item button{grid-column:1/3;width:100%;padding:3px 5px;font-size:9px}
+.inventory-item.drag-over{outline:2px solid #bce77b}
+.inventory-overflow{max-height:100px;overflow:auto;margin-top:6px;padding:7px;border:1px solid #db9d6a55;border-radius:6px;background:#452d2066;color:#f4c39d;font-size:10px}
+@media(max-width:700px){.quickbar{gap:3px;max-width:100vw;overflow-x:auto}.quick-slot{flex:0 0 54px;width:54px;height:50px;padding:3px}.quick-slot b{font-size:15px;line-height:17px}.quick-slot em{font-size:7px}.quick-slot small{font-size:7px}.inventory-capacity{align-items:flex-start;flex-direction:column;gap:2px}.inventory-list{grid-template-rows:repeat(4,minmax(43px,1fr));gap:3px;min-height:190px;padding:3px}.inventory-item{grid-template-columns:23px minmax(0,1fr);gap:2px;padding:3px}.inventory-item .item-icon{width:22px;height:22px;font-size:14px}.inventory-item .item-name,.inventory-item .item-count{font-size:8px}.inventory-item button{font-size:8px;padding:2px}}
+
+.inventory-item{grid-template-rows:repeat(3,minmax(0,1fr)) auto}.inventory-item .item-icon{grid-column:1;grid-row:1/4}.inventory-item .item-name{grid-column:2;grid-row:1}.inventory-item .item-count{grid-column:2;grid-row:2}.inventory-item .item-size{grid-column:2;grid-row:3;color:#9ead9a;font:8px "DM Mono",monospace}.inventory-item button{grid-column:1/3;grid-row:4}.inventory-capacity.over-capacity{color:#ffb58b}.inventory-capacity.over-capacity small{color:#ffd0b6}
+
+.inventory-capacity{flex-wrap:wrap}

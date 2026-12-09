@@ -14,12 +14,30 @@
     <section class="hud">
       <div class="brand"><span class="cube-icon">◆</span><div><strong>BLOQUES SALVAJES</strong><small>FRONTERA ABIERTA · ONLINE</small></div></div>
       <div class="stats"><span id="health">♥ 100</span><span id="fps">0 FPS</span><span id="connection">● Solo</span></div>
+      <div class="survival-stats" aria-label="Estado de supervivencia"><span id="hunger-stat">Hambre 100%</span><span id="thirst-stat">Sed 100%</span><span id="armor-stat">Armadura 0</span><span id="fuel-status">Gasolina 0</span><button id="vehicle-toggle" type="button">Vehículo: fuera</button></div>
       <button id="controls-open" class="controls-open" type="button" aria-label="Cambiar controles" title="Cambiar controles">⚙</button>
       <button id="multiplayer-open" class="multiplayer-open" type="button">Multijugador</button>
       <div class="crosshair">+</div>
       <div id="control-cluster" class="control-cluster">
         <div id="weapon-status" class="weapon-status">Inventario vacío</div>
-        <div class="hotbar" aria-label="Inventario rápido">
+        <div id="quickbar" class="quickbar" aria-label="Selección rápida: cinco espacios">
+          <button type="button" data-quick-slot="0" class="quick-slot" aria-label="Espacio configurable">
+            <small>1</small><b>＋</b><em>Asignar objeto</em>
+          </button>
+          <button type="button" data-quick-slot="1" class="quick-slot" aria-label="Botiquines, tecla 2">
+            <small>2 · G</small><b>✚</b><em>Botiquín</em><i data-quick-count="medkit">0</i>
+          </button>
+          <button type="button" data-quick-slot="2" class="quick-slot" aria-label="Granadas, tecla 3">
+            <small>3</small><b>◉</b><em>Granadas</em><i data-quick-count="grenade">0</i>
+          </button>
+          <button type="button" data-quick-slot="3" class="quick-slot" aria-label="Cuerpo a cuerpo, tecla 4">
+            <small>4</small><b>⚔</b><em>Cuerpo a cuerpo</em>
+          </button>
+          <button type="button" data-quick-slot="4" class="quick-slot" aria-label="Armadura, tecla 5">
+            <small>5</small><b>▣</b><em>Armadura</em>
+          </button>
+        </div>
+        <div class="legacy-hotbar" aria-hidden="true">
           <span class="selected" data-slot="block" hidden><small data-binding="block">1</small><b>·</b><em id="selected-block-label">Vacío</em></span>
           <span data-slot="pistol" hidden><small data-binding="pistol">2</small><b>⌑</b><em>Pistola</em></span>
           <span data-slot="rifle" hidden><small data-binding="rifle">3</small><b>╋</b><em>Rifle</em></span>
@@ -39,6 +57,7 @@
         <div class="touch-actions">
           <button type="button" data-touch="inventory" aria-label="Abrir inventario">▤</button>
           <button type="button" data-touch="medkit" aria-label="Usar botiquín">✚</button>
+          <button type="button" data-touch="grenade" aria-label="Lanzar granada">◉</button>
           <button type="button" data-touch="jump" aria-label="Saltar">↑</button>
           <button type="button" data-touch="fire" aria-label="Disparar">●</button>
           <button type="button" data-touch="aim" aria-label="Apuntar">⌖</button>
@@ -58,6 +77,13 @@
           <option value="128">128 × 64 × 128 · recomendado</option>
           <option value="256">256 × 128 × 256</option>
           <option value="512">512 × 512 × 512 · máximo</option>
+        </select>
+      </label>
+      <label class="world-size-setting" for="graphics-quality">Calidad gráfica
+        <select id="graphics-quality">
+          <option value="low">Baja · distancia corta</option>
+          <option value="medium" selected>Media · recomendada</option>
+          <option value="high">Alta · distancia larga</option>
         </select>
       </label>
       <label class="creative-mode-setting"><input id="creative-mode" type="checkbox"> Modo pruebas · inventario creativo</label>
@@ -116,7 +142,7 @@
         <button id="controls-reset" type="button">Restaurar por defecto</button>
         <button id="controls-close" type="button">Listo</button>
       </div>
-      <p class="menu-help">Romper: clic izq. en modo bloques · construir: clic der. · disparar: clic izq. con un arma</p>
+      <p class="menu-help">Q suelta el objeto seleccionado · G usa un botiquín · 1–5 activan los espacios rápidos. Arrastra objetos a la barra y mueve las pilas en el inventario.</p>
     </section>
     <section id="inventory-panel" class="panel inventory-panel hidden" aria-label="Inventario y creación">
       <div class="eyebrow">SUPERVIVENCIA</div>
@@ -157,7 +183,9 @@
         <section class="inventory-side" aria-label="Objetos">
           <h3 class="inventory-heading">Inventario</h3>
           <p class="menu-help">Los bloques, herramientas y munición aparecen aquí al recogerlos.</p>
-          <div id="inventory-list" class="inventory-list"></div>
+          <div class="inventory-capacity"><span id="inventory-capacity">0 / 32 espacios</span><small>Pulsa un objeto para asignarlo al espacio 1 · arrastra para reordenar o equipar</small></div>
+          <div id="inventory-list" class="inventory-list" aria-label="Inventario de 32 espacios"></div>
+          <div id="inventory-overflow" class="inventory-overflow" hidden></div>
         </section>
       </div>
       <button id="inventory-close" class="panel-close" type="button">Volver al mundo</button>
@@ -174,5 +202,5 @@
     window.voxelConfigureWorld(...dimensions);
     window.main([]);
   </script>
-</body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6768d8c7cbd0327',t:'MTc5Njg0NTk3NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6768d8c7cbd0327',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
