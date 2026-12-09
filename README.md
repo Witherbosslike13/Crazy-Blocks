@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # Bloques Salvajes
 
 Sandbox voxel 3D para navegador. La lógica del mundo y del jugador está escrita en Java y se compila a JavaScript con TeaVM; Three.js dibuja el mundo con WebGL. Se juega desde una página web, sin instalar el juego. La partida online requiere desplegar por separado el relay de Cloudflare; GitHub Pages solo sirve los archivos estáticos.
