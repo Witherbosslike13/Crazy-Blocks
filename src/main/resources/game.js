@@ -100,143 +100,166 @@
 
   function makeBlockTexture(name) {
     const canvas = document.createElement("canvas");
-    const size = 64;
+    const size = 128;
     canvas.width = size;
     canvas.height = size;
     const context = canvas.getContext("2d");
-    const colors = textureColors[name];
+    const colors = textureColors[name] || ["#8b9287", "#9da496", "#737b71"];
     let seed = name.split("").reduce((value, char) => value * 31 + char.charCodeAt(0), 7);
     const random = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
     };
     const mineralColors = {
-      iron: ["#b9afa0", "#d2c8b7", "#887e70"],
-      copper: ["#d28459", "#a95d3d", "#e09a67"],
-      coal: ["#303433", "#171b1a", "#4a504e"],
-      tin: ["#a6b2ad", "#c5cfca", "#75817d"],
-      lead: ["#687781", "#88959c", "#4e5d65"],
-      uranium: ["#7ea63a", "#b5cc51", "#466d3e"]
+      iron: ["#a98f78", "#d0b798", "#82766c"],
+      copper: ["#c8825e", "#e0a47d", "#8f604e"],
+      coal: ["#414846", "#68716d", "#303735"],
+      tin: ["#a6b8b1", "#d0d9d3", "#74837e"],
+      lead: ["#71838b", "#a1afb3", "#53636b"],
+      uranium: ["#8ea956", "#bbca78", "#647b4d"]
     };
-    for (let y = 0; y < size; y++) {
-      for (let x = 0; x < size; x++) {
-        const noise = random();
-        if (name === "leaves" && noise < 0.18) continue;
-        let color = colors[Math.floor(noise * colors.length)];
-        if (mineralColors[name]) {
-          color = ["#555b58", "#686e6a", "#777d78", "#484e4b"][Math.floor(random() * 4)];
-        }
-        if (name === "wood" && (x % 10 === 2 || x % 10 === 3)) color = "#69472f";
-        if (name === "craftingTable" && (x === 0 || y === 0 || x === size - 1 || y === size - 1)) {
-          color = "#62452f";
-        }
-        if (name === "planks" && y % 8 === 0) color = "#785638";
-        if (name === "brick" && (y % 10 === 0 || (x + (y % 20 < 10 ? 0 : size / 2)) % size === 0)) {
-          color = "#6e4034";
-        }
-        if (name === "glass" && (x % 16 === 3 || y % 16 === 3)) color = "#e0f0ea";
-        const match = /^#([0-9a-f]{6})$/i.exec(color);
-        if (match && name !== "glass" && name !== "crystal") {
-          const hex = match[1];
-          const lift = Math.round((random() - 0.52) * (name === "wood" ? 30 : 42));
-          const channels = [0, 2, 4].map(offset => Math.max(0, Math.min(255,
-            parseInt(hex.slice(offset, offset + 2), 16) + lift)));
-          color = `rgb(${channels[0]}, ${channels[1]}, ${channels[2]})`;
-        }
-        context.fillStyle = color;
-        context.fillRect(x, y, 1, 1);
+    const base = colors[1] || colors[0];
+    const background = context.createLinearGradient(0, 0, size, size);
+    background.addColorStop(0, colors[0] || base);
+    background.addColorStop(0.52, base);
+    background.addColorStop(1, colors[2] || base);
+    context.fillStyle = background;
+    context.fillRect(0, 0, size, size);
+
+    // Large, low-contrast blended patches replace the harsh one-pixel noise.
+    const drawSoftPatch = (color, x, y, radius, alpha = 0.18) => {
+      const gradient = context.createRadialGradient(x, y, radius * 0.08, x, y, radius);
+      gradient.addColorStop(0, color);
+      gradient.addColorStop(1, "rgba(255,255,255,0)");
+      context.globalAlpha = alpha;
+      context.fillStyle = gradient;
+      context.beginPath();
+      context.ellipse(x, y, radius * (0.75 + random() * 0.5), radius * (0.55 + random() * 0.45),
+        random() * Math.PI, 0, Math.PI * 2);
+      context.fill();
+      context.globalAlpha = 1;
+    };
+    for (let i = 0; i < 38; i++) {
+      drawSoftPatch(colors[Math.floor(random() * colors.length)], random() * size, random() * size,
+        9 + random() * 24, 0.09 + random() * 0.10);
+    }
+
+    if (mineralColors[name]) {
+      const oreColors = mineralColors[name];
+      // Recognisable ore seams with softened edges and restrained contrast.
+      for (let i = 0; i < 10; i++) {
+        const x = random() * size, y = random() * size;
+        const rx = 8 + random() * 14, ry = 5 + random() * 10;
+        drawSoftPatch(oreColors[Math.floor(random() * oreColors.length)], x, y, Math.max(rx, ry), 0.42);
+        context.save();
+        context.translate(x, y);
+        context.rotate((random() - 0.5) * 1.2);
+        context.globalAlpha = 0.44;
+        context.fillStyle = oreColors[Math.floor(random() * oreColors.length)];
+        context.beginPath();
+        context.ellipse(0, 0, rx * 0.72, ry * 0.62, 0, 0, Math.PI * 2);
+        context.fill();
+        context.restore();
       }
     }
-    if (name === "gravel") {
-      const pebbleColors = ["#c0b9a7", "#716d64", "#9b9485", "#d1c9b5", "#5e5b54"];
-      for (let index = 0; index < 115; index++) {
-        const x = random() * size;
-        const y = random() * size;
-        const radiusX = 1.5 + random() * 3.2;
-        const radiusY = 1.2 + random() * 2.5;
-        context.fillStyle = pebbleColors[Math.floor(random() * pebbleColors.length)];
-        context.beginPath();
-        context.ellipse(x, y, radiusX, radiusY, random() * Math.PI, 0, Math.PI * 2);
-        context.fill();
-        context.fillStyle = "#e0d9c8";
-        context.fillRect(Math.floor(x - 1), Math.floor(y - 1), 1, 1);
-      }
-    } else if (name === "stone" || mineralColors[name]) {
-      context.lineWidth = 1;
-      for (let index = 0; index < (name === "stone" ? 18 : 10); index++) {
-        const x = random() * size;
-        const y = random() * size;
-        context.strokeStyle = random() > 0.5 ? "#454b48" : "#a0a49e";
-        context.beginPath();
-        context.moveTo(x, y);
-        context.lineTo(x + (random() - 0.5) * 10, y + 2 + random() * 7);
-        context.stroke();
-      }
-    } else if (name === "crystal") {
-      for (let index = 0; index < 12; index++) {
-        const x = random() * size;
-        const y = random() * size;
-        const radius = 3 + random() * 8;
-        context.fillStyle = index % 2 ? "#b0fff0" : "#267c9c";
-        context.beginPath();
-        context.moveTo(x, y - radius);
-        context.lineTo(x + radius * 0.55, y - radius * 0.2);
-        context.lineTo(x + radius * 0.35, y + radius);
-        context.lineTo(x - radius * 0.4, y + radius * 0.45);
-        context.lineTo(x - radius * 0.55, y - radius * 0.15);
-        context.closePath();
-        context.fill();
-        context.strokeStyle = "#d2fff5";
-        context.lineWidth = 1;
-        context.stroke();
-      }
-      if (mineralColors[name]) {
-        for (let index = 0; index < 32; index++) {
-          const x = 2 + random() * (size - 4);
-          const y = 2 + random() * (size - 4);
-          const radius = 1.8 + random() * 3.1;
-          context.fillStyle = mineralColors[name][Math.floor(random() * mineralColors[name].length)];
-          context.beginPath();
-          context.ellipse(x, y, radius, radius * (0.55 + random() * 0.7), random(), 0, Math.PI * 2);
-          context.fill();
-          context.fillStyle = "#eee8d8";
-          context.fillRect(Math.floor(x - 1), Math.floor(y - 1), 1, 1);
-        }
-      }
-    }
-    if (["wood", "planks", "craftingTable"].includes(name)) {
-      context.globalAlpha = 0.22;
-      for (let i = 0; i < 28; i++) {
-        const x = random() * size;
-        const y = random() * size;
-        context.strokeStyle = i % 2 ? "#382719" : "#f0c58a";
-        context.lineWidth = random() > 0.75 ? 2 : 1;
-        context.beginPath();
-        context.moveTo(x, y);
-        context.lineTo(x + (random() - 0.5) * 3, y + 4 + random() * 14);
-        context.stroke();
+
+    if (["dirt", "grass", "sand", "gravel"].includes(name)) {
+      const fleck = name === "sand" ? "#eee0bd" : name === "grass" ? "#6b8e58" : "#665f52";
+      for (let i = 0; i < (name === "gravel" ? 54 : 30); i++) {
+        const x = random() * size, y = random() * size;
+        const rx = name === "gravel" ? 3 + random() * 6 : 1.5 + random() * 2.6;
+        const ry = name === "gravel" ? 2 + random() * 4 : 1.2 + random() * 2;
+        context.globalAlpha = name === "gravel" ? 0.28 : 0.22;
+        context.fillStyle = name === "gravel" ? colors[Math.floor(random() * colors.length)] : fleck;
+        context.beginPath(); context.ellipse(x, y, rx, ry, random() * Math.PI, 0, Math.PI * 2); context.fill();
       }
       context.globalAlpha = 1;
     }
-    if (["dirt", "grass", "sand"].includes(name)) {
+    if (name === "grass") {
+      // Gentle mossy ground cover makes grass distinct without bright pixel speckles.
+      for (let i = 0; i < 10; i++) drawSoftPatch("#b3c18a", random() * size, random() * size, 12 + random() * 17, 0.11);
+    }
+    if (name === "leaves") {
       for (let i = 0; i < 42; i++) {
-        context.fillStyle = i % 2 ? "rgba(28,25,18,.22)" : "rgba(235,220,177,.22)";
-        context.fillRect(Math.floor(random() * size), Math.floor(random() * size),
-          1 + Math.floor(random() * 2), 1 + Math.floor(random() * 2));
+        context.globalAlpha = 0.16 + random() * 0.16;
+        context.fillStyle = colors[Math.floor(random() * colors.length)];
+        context.beginPath(); context.arc(random() * size, random() * size, 4 + random() * 10, 0, Math.PI * 2); context.fill();
+      }
+      context.globalAlpha = 1;
+    }
+    if (["stone", "cobblestone"].includes(name)) {
+      context.globalAlpha = 0.14;
+      context.strokeStyle = "#454d4a";
+      context.lineWidth = 2.2;
+      for (let i = 0; i < 10; i++) {
+        const x = random() * size, y = random() * size;
+        context.beginPath(); context.moveTo(x, y);
+        context.bezierCurveTo(x + 8, y - 3, x + 15, y + 12, x + 24, y + 8); context.stroke();
+      }
+      context.globalAlpha = 1;
+    }
+    if (["wood", "planks", "craftingTable"].includes(name)) {
+      context.globalAlpha = 0.20;
+      context.strokeStyle = "#553d2e";
+      context.lineWidth = 2;
+      const plankCount = name === "wood" ? 5 : 4;
+      for (let i = 1; i < plankCount; i++) {
+        const y = i * size / plankCount;
+        context.beginPath(); context.moveTo(0, y); context.bezierCurveTo(35, y - 2, 90, y + 2, size, y); context.stroke();
+      }
+      for (let i = 0; i < 18; i++) {
+        const x = random() * size, y = random() * size;
+        context.lineWidth = 1 + random() * 1.5;
+        context.beginPath(); context.moveTo(x, y); context.quadraticCurveTo(x + (random() - .5) * 12, y + 8, x + (random() - .5) * 14, y + 18); context.stroke();
+      }
+      context.globalAlpha = 1;
+      if (name === "craftingTable") {
+        context.globalAlpha = 0.22; context.strokeStyle = "#473426"; context.lineWidth = 4;
+        context.strokeRect(4, 4, size - 8, size - 8); context.globalAlpha = 1;
       }
     }
+    if (name === "brick") {
+      context.globalAlpha = 0.18;
+      context.strokeStyle = "#684d43"; context.lineWidth = 2;
+      for (let y = 0; y <= size; y += 32) { context.beginPath(); context.moveTo(0, y); context.lineTo(size, y); context.stroke(); }
+      for (let row = 0; row < 4; row++) {
+        const offset = row % 2 ? 32 : 0;
+        for (let x = offset; x <= size; x += 64) { context.beginPath(); context.moveTo(x, row * 32); context.lineTo(x, (row + 1) * 32); context.stroke(); }
+      }
+      context.globalAlpha = 1;
+    }
+    if (name === "glass") {
+      context.globalAlpha = 0.28;
+      context.fillStyle = "#f4fbf3"; context.fillRect(13, 12, 4, 100); context.fillRect(20, 12, 2, 100);
+      context.globalAlpha = 1;
+    }
+    if (name === "crystal") {
+      context.globalAlpha = 0.22;
+      context.fillStyle = "#e5fff7";
+      for (let i = 0; i < 7; i++) {
+        const x = random() * size, y = random() * size, r = 10 + random() * 20;
+        context.beginPath(); context.moveTo(x, y - r); context.lineTo(x + r * .45, y + r * .7); context.lineTo(x - r * .5, y + r * .35); context.closePath(); context.fill();
+      }
+      context.globalAlpha = 1;
+    }
+    if (name === "torch" || name === "lantern") {
+      context.globalAlpha = 0.25; context.fillStyle = name === "torch" ? "#ffdf91" : "#f5e0aa";
+      context.beginPath(); context.arc(size / 2, size / 2, 30, 0, Math.PI * 2); context.fill(); context.globalAlpha = 1;
+    }
+
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.NearestFilter;
-    texture.generateMipmaps = false;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
+    texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     return texture;
   }
 
   function makeToolTexture(kind) {
     const canvas = document.createElement("canvas");
-    canvas.width = 64;
-    canvas.height = 64;
+    canvas.width = 128;
+    canvas.height = 128;
     const context = canvas.getContext("2d");
     const palettes = {
       handle: ["#77502f", "#96683c", "#b18450", "#5c402c"],
@@ -248,50 +271,50 @@
       seed = (seed * 1664525 + 1013904223) >>> 0;
       return seed / 4294967296;
     };
-    for (let y = 0; y < 64; y++) {
-      for (let x = 0; x < 64; x++) {
+    for (let y = 0; y < 128; y++) {
+      for (let x = 0; x < 128; x++) {
         let color = palettes[kind][Math.floor(random() * palettes[kind].length)];
-        if (kind === "handle" && (x % 12 === 3 || x % 12 === 4)) color = "#493523";
-        if (kind === "iron" && (x + y) % 17 < 2) color = "#e2e5df";
+        if (kind === "handle" && (x % 24 === 6 || x % 24 === 7)) color = "#62472f";
+        if (kind === "iron" && (x + y) % 34 < 2) color = "#aeb8b3";
         context.fillStyle = color;
         context.fillRect(x, y, 1, 1);
       }
     }
     if (kind === "handle") {
       context.strokeStyle = "#d2a66b";
-      context.lineWidth = 2;
-      for (let y = 8; y < 64; y += 16) {
+      context.lineWidth = 3;
+      for (let y = 16; y < 128; y += 32) {
         context.beginPath();
-        context.moveTo(2, y);
-        context.bezierCurveTo(20, y - 5, 42, y + 5, 62, y - 2);
+        context.moveTo(4, y);
+        context.bezierCurveTo(40, y - 10, 84, y + 10, 124, y - 4);
         context.stroke();
       }
       context.fillStyle = "#4a3322";
       context.beginPath();
-      context.ellipse(43, 42, 4, 2.5, 0.2, 0, Math.PI * 2);
+      context.ellipse(86, 84, 8, 5, 0.2, 0, Math.PI * 2);
       context.fill();
     } else {
       context.strokeStyle = kind === "iron" ? "#e6ebe7" : "#b4bab5";
-      context.lineWidth = 2;
+      context.lineWidth = 4;
       context.beginPath();
-      context.moveTo(8, 48);
-      context.lineTo(22, 38);
-      context.lineTo(32, 40);
-      context.lineTo(54, 15);
+      context.moveTo(16, 96);
+      context.lineTo(44, 76);
+      context.lineTo(64, 80);
+      context.lineTo(108, 30);
       context.stroke();
       context.strokeStyle = "#3e4643";
       context.beginPath();
-      context.moveTo(10, 52);
-      context.lineTo(24, 42);
-      context.lineTo(33, 44);
-      context.lineTo(57, 19);
+      context.moveTo(20, 104);
+      context.lineTo(48, 84);
+      context.lineTo(66, 88);
+      context.lineTo(114, 38);
       context.stroke();
     }
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.NearestFilter;
-    texture.generateMipmaps = false;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
     return texture;
   }
 
@@ -312,11 +335,11 @@
     if (texturePaths[name]) {
       textureLoader.load(texturePaths[name], texture => {
         texture.colorSpace = THREE.SRGBColorSpace;
-        texture.magFilter = THREE.NearestFilter;
-        texture.minFilter = THREE.NearestFilter;
+        texture.magFilter = THREE.LinearFilter;
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
         texture.wrapS = THREE.RepeatWrapping;
         texture.wrapT = THREE.RepeatWrapping;
-        texture.generateMipmaps = false;
+        texture.generateMipmaps = true;
         if (material.map) material.map.dispose();
         material.map = texture;
         material.needsUpdate = true;
@@ -979,6 +1002,7 @@
     inventory: "KeyE",
     drop: "KeyQ",
     medkit: "KeyG",
+    grenade: "KeyT",
     slot1: "Digit1",
     slot2: "Digit2",
     slot3: "Digit3",
@@ -997,6 +1021,7 @@
     inventory: "Abrir inventario",
     drop: "Soltar objeto seleccionado",
     medkit: "Usar botiquín",
+    grenade: "Lanzar granada",
     slot1: "Selección rápida 1 · objeto configurable",
     slot2: "Selección rápida 2 · objeto configurable",
     slot3: "Selección rápida 3 · objeto configurable",
@@ -1194,18 +1219,25 @@
 
   function updateQuickbar() {
     const counts = JSON.parse(window.voxelInventory());
-    document.querySelector("#utility-medkit-count").textContent = counts[20] || 0;
-    document.querySelector("#utility-grenade-count").textContent = counts[23] || 0;
+    // Older cached index.html builds may not yet contain the detached utility counters.
+    const medkitCount = document.querySelector("#utility-medkit-count");
+    const grenadeCount = document.querySelector("#utility-grenade-count");
+    if (medkitCount) medkitCount.textContent = counts[20] || 0;
+    if (grenadeCount) grenadeCount.textContent = counts[23] || 0;
+    if (!quickbar) return;
     quickbar.querySelectorAll("[data-quick-slot]").forEach(button => {
       const slot = Number(button.dataset.quickSlot);
       const item = quickItemDescription(quickbarItemKeys[slot]);
       button.classList.toggle("selected", slot === selectedQuickSlot);
       button.classList.toggle("empty", !item);
-      button.querySelector("b").textContent = item?.icon || "＋";
-      button.querySelector("em").textContent = item?.name || "Vacío";
+      const icon = button.querySelector("b");
+      const name = button.querySelector("em");
+      const key = button.querySelector("small");
+      if (icon) icon.textContent = item?.icon || "＋";
+      if (name) name.textContent = item?.name || "Vacío";
       button.title = item ? `${item.name} · Q para soltar` : `Espacio ${slot + 1}: arrastra un objeto aquí`;
       const binding = bindings[`slot${slot + 1}`];
-      button.querySelector("small").textContent = `${slot + 1}${binding ? ` · ${keyLabel(binding)}` : ""}`;
+      if (key) key.textContent = `${slot + 1}${binding ? ` · ${keyLabel(binding)}` : ""}`;
     });
   }
 
@@ -2954,6 +2986,10 @@
     if (event.repeat) return;
     if (action === "medkit") {
       useMedkit();
+      return;
+    }
+    if (action === "grenade") {
+      useGrenade();
       return;
     }
     if (action === "drop") {
