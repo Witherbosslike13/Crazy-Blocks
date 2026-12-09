@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 name = "bloques-salvajes-signaling"
 main = "src/index.js"
 compatibility_date = "2026-07-12"
@@ -9,3 +10,16 @@ class_name = "InviteRoom"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["InviteRoom"]
+=======
+name = "bloques-salvajes-signaling"
+main = "src/index.js"
+compatibility_date = "2026-07-12"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "InviteRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["InviteRoom"]
+>>>>>>> e4cc6d74b51273e929ed5a239b44a0d7edd3633b

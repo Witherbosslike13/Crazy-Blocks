@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 {
   "name": "bloques-salvajes-signaling",
   "private": true,
@@ -6,3 +7,13 @@
     "test": "node --test"
   }
 }
+=======
+{
+  "name": "bloques-salvajes-signaling",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
+>>>>>>> e4cc6d74b51273e929ed5a239b44a0d7edd3633b

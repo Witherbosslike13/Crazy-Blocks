@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 {
   "name": "bloques-salvajes-lan-relay",
   "version": "1.0.0",
@@ -10,3 +11,17 @@
     "ws": "^8.18.0"
   }
 }
+=======
+{
+  "name": "bloques-salvajes-lan-relay",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
+>>>>>>> e4cc6d74b51273e929ed5a239b44a0d7edd3633b
