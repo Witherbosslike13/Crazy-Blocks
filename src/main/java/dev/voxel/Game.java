@@ -375,13 +375,20 @@ public final class Game {
                 int cellSeed = cellX * 37 + cellZ * 71 + 19;
                 if (biome == 1 && (cellSeed & 15) != 3) continue; // Campo: muy pocas casas rurales
                 if (biome == 0 && (cellSeed & 3) != 1) continue;  // Ciudad: casas frecuentes
-                if (localX < 4 || localX > 13 || localZ < 4 || localZ > 13) continue;
+                int structure = Math.floorMod(cellSeed * 31 + cellX * 17 + cellZ * 11, 6);
+                int width = structure == 4 ? 6 : 7 + Math.floorMod(cellSeed * 13, 4);
+                int depth = structure == 4 ? 6 : 7 + Math.floorMod(cellSeed * 29, 4);
+                int minX = 9 - width / 2, maxX = minX + width - 1;
+                int minZ = 9 - depth / 2, maxZ = minZ + depth - 1;
+                if (localX < minX || localX > maxX || localZ < minZ || localZ > maxZ) continue;
                 int centerX = cellX * 18 + 9;
                 int centerZ = cellZ * 18 + 9;
                 int baseY = terrainHeight(centerX, centerZ) + 1;
-                int height = 3 + Math.floorMod(cellSeed * 13, 4);
-                boolean edge = localX == 4 || localX == 13 || localZ == 4 || localZ == 13;
-                byte wall = (cellSeed & 1) == 0 ? BRICKS : COBBLESTONE;
+                int height = structure == 4 ? 6 : 3 + Math.floorMod(cellSeed * 13, 4);
+                boolean edge = localX == minX || localX == maxX || localZ == minZ || localZ == maxZ;
+                byte wall = structure == 0 ? BRICKS : structure == 1 ? COBBLESTONE
+                        : structure == 2 || structure == 4 ? WOOD : structure == 3 ? STONE
+                        : (cellSeed & 1) == 0 ? BRICKS : COBBLESTONE;
                 if (!edge) {
                     if (baseY < worldHeight - 1) chunk.set(bx - startX, baseY, bz - chunkZ, PLANKS, false);
                     if (localX == 8 && localZ == 8) {
@@ -400,6 +407,9 @@ public final class Game {
                             pickupRevision++;
                         }
                     }
+                    if (structure == 4 && localX == minX + 1 && localZ == minZ + 1 && baseY + 1 < worldHeight) {
+                        chunk.set(bx - startX, baseY + 1, bz - chunkZ, WOOD, false);
+                    }
                     if (baseY + height < worldHeight) chunk.set(bx - startX, baseY + height, bz - chunkZ, WOOD, false);
                     continue;
                 }
@@ -407,14 +417,14 @@ public final class Game {
                     boolean floor = by == baseY;
                     boolean top = by == baseY + height;
                     boolean wallLayer = edge && !top && !floor;
-                    boolean doorFrame = localZ == 4 && (localX == 7 || localX == 10);
+                    boolean doorFrame = localZ == minZ && (localX == 9 || localX == 10);
                     if (doorFrame && (by == baseY + 1 || by == baseY + 2)) {
                         if (by == baseY + 1) chunk.set(bx - startX, by, bz - chunkZ, DOOR_BLOCK, false);
                         continue;
                     }
                     boolean windowGap = wallLayer && by >= baseY + 2 &&
-                        ((localX == 4 || localX == 13) ? (localZ == 7 || localZ == 10)
-                            : (localZ == 13 && (localX == 7 || localX == 10)));
+                        (((localX == minX || localX == maxX) && (localZ == 7 || localZ == 11))
+                            || (localZ == maxZ && (localX == 7 || localX == 11)));
                     if (windowGap || (!floor && !top && !wallLayer)) continue;
                     byte material = floor ? PLANKS : top ? WOOD : wall;
                     chunk.set(bx - startX, by, bz - chunkZ, material, false);
@@ -2226,6 +2236,32 @@ public final class Game {
     @JSExport
     public static boolean voxelNearCraftingTable() {
         return nearCraftingTable();
+    }
+
+    @JSExport
+    public static boolean voxelCanBuildDefense(int type) {
+        if (creativeMode) return type == 1 || type == 2;
+        if (type == 1) return inventory[PLANKS] >= 4 && inventory[STICK_SLOT] >= 2 && resources[0] >= 1;
+        if (type == 2) return inventory[PLANKS] >= 8 && resources[0] >= 4 && resources[1] >= 2
+                && inventory[BATTERY_SLOT] >= 1;
+        return false;
+    }
+
+    @JSExport
+    public static boolean voxelBuildDefense(int type) {
+        if (!voxelCanBuildDefense(type)) return false;
+        if (creativeMode) return true;
+        if (type == 1) {
+            inventory[PLANKS] -= 4;
+            inventory[STICK_SLOT] -= 2;
+            resources[0]--;
+        } else {
+            inventory[PLANKS] -= 8;
+            resources[0] -= 4;
+            resources[1] -= 2;
+            inventory[BATTERY_SLOT]--;
+        }
+        return true;
     }
 
     private static boolean nearCraftingTable() {

@@ -515,6 +515,9 @@
   scene.add(mobGroup);
   const mobs = [];
   let nextMobId = 1;
+  const baseDefenses = [];
+  let nextDefenseId = 1;
+  let pendingDefenseType = 0;
 
   function makeMobTexture(kind) {
     const size = 256;
@@ -552,7 +555,7 @@
     boar: makeMobTexture("boar")
   };
 
-  function createMobMesh(kind) {
+  function createMobMesh(kind, variant = "walker") {
     const g = new THREE.Group();
     g.userData.limbs = [];
     const eyeWhite = new THREE.MeshBasicMaterial({ color: 0xf4f7f2 });
@@ -560,7 +563,8 @@
     const zombieEye = new THREE.MeshBasicMaterial({ color: 0xd94438 });
     if (kind === "zombie") {
       const skin = new THREE.MeshStandardMaterial({ map: mobTextures.zombie, roughness: 0.78 });
-      const shirt = new THREE.MeshStandardMaterial({ color: 0x3b4d47, roughness: 0.85 });
+      const shirtColor = variant === "brute" ? 0x633b39 : variant === "runner" ? 0x536047 : 0x3b4d47;
+      const shirt = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.85 });
       const pants = new THREE.MeshStandardMaterial({ color: 0x2c3340, roughness: 0.88 });
       addBoxPart(g, 0.42, 0.42, 0.42, 0, 1.32, 0, skin);
       // Zombie face: glowing red eyes + dark mouth
@@ -572,6 +576,8 @@
       g.userData.limbs.push(addBoxPart(g, 0.20, 0.60, 0.20, 0.36, 0.85, -0.22, skin, -1.1));
       g.userData.limbs.push(addBoxPart(g, 0.22, 0.55, 0.24, -0.14, 0.28, 0, pants));
       g.userData.limbs.push(addBoxPart(g, 0.22, 0.55, 0.24, 0.14, 0.28, 0, pants));
+      if (variant === "brute") g.scale.set(1.3, 1.35, 1.3);
+      else if (variant === "runner") g.scale.set(0.88, 1.03, 0.88);
     } else if (kind === "deer") {
       const fur = new THREE.MeshStandardMaterial({ map: mobTextures.deer, roughness: 0.82 });
       addBoxPart(g, 0.46, 0.44, 0.92, 0, 0.68, 0, fur);
@@ -602,27 +608,77 @@
     return g;
   }
 
+  function disposeMobMesh(mob) {
+    mobGroup.remove(mob.mesh);
+    mob.mesh.traverse(node => {
+      if (node.geometry) node.geometry.dispose();
+      const materials = Array.isArray(node.material) ? node.material : [node.material];
+      materials.forEach(material => material?.dispose());
+    });
+  }
+
   function spawnMobs(count = isNightTime ? 22 : 14) {
     const ownedMobCount = () => mobs.reduce((total, mob) => total + (mob.ownerId === localPlayerId), 0);
     while (ownedMobCount() < count) {
       const zombieCount = mobs.reduce((total, mob) => total + (mob.ownerId === localPlayerId && mob.kind === "zombie"), 0);
       const isZombie = zombieCount < (isNightTime ? 16 : 8) && Math.random() < (isNightTime ? 0.82 : 0.58);
       const kind = isZombie ? "zombie" : (Math.random() < 0.5 ? "deer" : "boar");
+      const variant = kind !== "zombie" ? "" : isNightTime && Math.random() < 0.18
+        ? (Math.random() < 0.7 ? "runner" : "brute") : "walker";
       const angle = Math.random() * Math.PI * 2;
       const dist = (isZombie ? 16 : 10) + Math.random() * 34;
       const mx = state.x + Math.cos(angle) * dist;
       const mz = state.z + Math.sin(angle) * dist;
       const my = window.voxelGroundAt ? window.voxelGroundAt(mx, mz, 60) : 10;
-      const mesh = createMobMesh(kind);
+      const mesh = createMobMesh(kind, variant);
       mesh.position.set(mx, my, mz);
       mobGroup.add(mesh);
       mobs.push({
         id: `${localPlayerId}:${nextMobId++}`, ownerId: localPlayerId,
-        kind, x: mx, y: my, z: mz, yaw: Math.random() * Math.PI * 2,
-        hp: isZombie ? 75 : 40, wanderTimer: 1 + Math.random() * 3,
+        kind, variant, x: mx, y: my, z: mz, yaw: Math.random() * Math.PI * 2,
+        hp: kind === "zombie" ? (variant === "brute" ? 180 : variant === "runner" ? 58 : 75) : 40,
+        wanderTimer: 1 + Math.random() * 3,
         attackCooldown: 0, fleeTimer: 0, walkPhase: Math.random() * Math.PI * 2, mesh
       });
     }
+  }
+
+  let lastZombieWaveCycle = -1;
+  function spawnZombieWave(cycle) {
+    lastZombieWaveCycle = cycle;
+    const ownedCount = mobs.reduce((total, mob) => total + (mob.ownerId === localPlayerId), 0);
+    const waveCount = Math.min(10 + Math.floor(cycle / 8), 16);
+    let excess = Math.max(0, ownedCount + waveCount - 60);
+    const distantMobs = mobs.filter(mob => mob.ownerId === localPlayerId)
+      .sort((a, b) => Math.hypot(b.x - state.x, b.z - state.z) - Math.hypot(a.x - state.x, a.z - state.z));
+    for (const mob of distantMobs) {
+      if (excess <= 0) break;
+      disposeMobMesh(mob);
+      const index = mobs.indexOf(mob);
+      if (index >= 0) mobs.splice(index, 1);
+      excess--;
+    }
+    for (let index = 0; index < waveCount; index++) {
+      const roll = Math.random();
+      const variant = roll < 0.26 ? "brute" : roll < 0.68 ? "runner" : "walker";
+      const angle = Math.PI * 2 * index / waveCount + (Math.random() - 0.5) * 0.24;
+      const distance = 28 + Math.random() * 16;
+      const mx = state.x + Math.cos(angle) * distance;
+      const mz = state.z + Math.sin(angle) * distance;
+      const my = window.voxelGroundAt ? window.voxelGroundAt(mx, mz, 60) : 10;
+      const mesh = createMobMesh("zombie", variant);
+      mesh.position.set(mx, my, mz);
+      mobGroup.add(mesh);
+      mobs.push({
+        id: `${localPlayerId}:${nextMobId++}`, ownerId: localPlayerId,
+        kind: "zombie", variant, x: mx, y: my, z: mz,
+        yaw: Math.atan2(state.x - mx, state.z - mz),
+        hp: variant === "brute" ? 180 : variant === "runner" ? 58 : 90,
+        isWave: true, wanderTimer: 0, attackCooldown: 0, fleeTimer: 0, walkPhase: Math.random() * Math.PI * 2, mesh
+      });
+    }
+    toast(`¡Oleada ${Math.floor(cycle / 4)}! ${waveCount} zombis vienen a por ti`);
+    sendMobSnapshot();
   }
 
   function damageMob(mob, dmg, fromNetwork = false) {
@@ -635,7 +691,7 @@
     if (mob.kind !== "zombie") mob.fleeTimer = 5.0;
     playSound("mine");
     if (mob.hp <= 0) {
-      mobGroup.remove(mob.mesh);
+      disposeMobMesh(mob);
       const idx = mobs.indexOf(mob);
       if (idx >= 0) mobs.splice(idx, 1);
       if (mob.kind === "zombie") {
@@ -682,7 +738,7 @@
       const dz = state.z - m.z;
       const dist = Math.hypot(dx, dz);
       if (dist > 68) {
-        mobGroup.remove(m.mesh);
+        disposeMobMesh(m);
         mobs.splice(i, 1);
         continue;
       }
@@ -690,13 +746,14 @@
       m.fleeTimer = Math.max(0, m.fleeTimer - dt);
       m.turnCooldown = Math.max(0, (m.turnCooldown || 0) - dt);
       let speed = 1.6;
-      const chaseRange = isNightTime ? 38 : 24;
+      const chaseRange = m.isWave ? 70 : m.variant === "runner" ? 52 : isNightTime ? 38 : 24;
       if (m.kind === "zombie" && dist < chaseRange && state.health > 0) {
         if (m.turnCooldown <= 0) m.yaw = Math.atan2(-dx, -dz);
-        speed = isNightTime ? 4.1 : 2.9;
+        speed = m.variant === "runner" ? (isNightTime ? 6.1 : 4.8)
+          : m.variant === "brute" ? (isNightTime ? 2.8 : 2.2) : (isNightTime ? 4.1 : 2.9);
         if (dist <= 1.05 && m.attackCooldown <= 0 && !activeVehicleId) {
           m.attackCooldown = isNightTime ? 0.78 : 1.25;
-          if (window.voxelTakeMobDamage) window.voxelTakeMobDamage(isNightTime ? 16 : 10);
+          if (window.voxelTakeMobDamage) window.voxelTakeMobDamage(m.variant === "brute" ? 24 : m.variant === "runner" ? 12 : isNightTime ? 16 : 10);
           playSound("warning");
           toast("¡Un zombie te ha golpeado!");
         }
@@ -736,41 +793,42 @@
     if (!channel || channel.readyState !== "open") return;
     const ownedMobs = mobs.filter(mob => mob.ownerId === localPlayerId).map(mob => ({
       id: mob.id, kind: mob.kind, x: mob.x, y: mob.y, z: mob.z, yaw: mob.yaw,
-      hp: mob.hp, walkPhase: mob.walkPhase
+      variant: mob.variant, isWave: Boolean(mob.isWave), hp: mob.hp, walkPhase: mob.walkPhase
     }));
     send({ type: "mobs", ownerId: localPlayerId, mobs: ownedMobs, target: targetPlayerId });
   }
 
   function applyMobSnapshot(packet) {
     const ownerId = packet.ownerId || packet.playerId;
-    if (typeof ownerId !== "string" || ownerId === localPlayerId || !Array.isArray(packet.mobs) || packet.mobs.length > 32) return;
+    if (typeof ownerId !== "string" || ownerId === localPlayerId || !Array.isArray(packet.mobs) || packet.mobs.length > 64) return;
     const seen = new Set();
     const maxRemoteMobs = 64;
     packet.mobs.forEach(data => {
       if (!data || typeof data.id !== "string" || !data.id.startsWith(`${ownerId}:`) ||
           !["zombie", "deer", "boar"].includes(data.kind) ||
+          (data.kind === "zombie" && !["walker", "runner", "brute"].includes(data.variant)) ||
           ![data.x, data.y, data.z, data.yaw, data.hp].every(Number.isFinite) ||
           Math.hypot(data.x - state.x, data.z - state.z) > 80) return;
       seen.add(data.id);
       let mob = mobs.find(candidate => candidate.id === data.id);
       if (!mob) {
         if (mobs.reduce((total, candidate) => total + (candidate.ownerId !== localPlayerId), 0) >= maxRemoteMobs) return;
-        const mesh = createMobMesh(data.kind);
+        const mesh = createMobMesh(data.kind, data.variant);
         mesh.position.set(data.x, data.y, data.z);
         mobGroup.add(mesh);
-        mob = { id: data.id, ownerId, kind: data.kind, x: data.x, y: data.y, z: data.z,
+        mob = { id: data.id, ownerId, kind: data.kind, variant: data.variant, x: data.x, y: data.y, z: data.z,
           yaw: data.yaw, hp: data.hp, targetX: data.x, targetY: data.y, targetZ: data.z,
-          targetYaw: data.yaw, walkPhase: data.walkPhase || 0, mesh };
+          targetYaw: data.yaw, walkPhase: data.walkPhase || 0, isWave: data.isWave === true, mesh };
         mobs.push(mob);
       } else {
         mob.targetX = data.x; mob.targetY = data.y; mob.targetZ = data.z;
-        mob.targetYaw = data.yaw; mob.hp = data.hp;
+        mob.targetYaw = data.yaw; mob.hp = data.hp; mob.isWave = data.isWave === true;
       }
     });
     for (let index = mobs.length - 1; index >= 0; index--) {
       const mob = mobs[index];
       if (mob.ownerId !== ownerId || seen.has(mob.id)) continue;
-      mobGroup.remove(mob.mesh);
+      disposeMobMesh(mob);
       mobs.splice(index, 1);
     }
   }
@@ -779,9 +837,156 @@
     for (let index = mobs.length - 1; index >= 0; index--) {
       const mob = mobs[index];
       if (mob.ownerId === localPlayerId || (ownerId && mob.ownerId !== ownerId)) continue;
-      mobGroup.remove(mob.mesh);
+      disposeMobMesh(mob);
       mobs.splice(index, 1);
     }
+  }
+
+  function createDefenseMesh(kind) {
+    const group = new THREE.Group();
+    const wood = new THREE.MeshStandardMaterial({ color: kind === "turret" ? 0x4c554f : 0x765437, roughness: 0.9 });
+    const metal = new THREE.MeshStandardMaterial({ color: 0x69716c, metalness: 0.72, roughness: 0.38 });
+    const spike = new THREE.MeshStandardMaterial({ color: 0xb9b7a9, metalness: 0.6, roughness: 0.4 });
+    const part = (geometry, material, x, y, z, rx = 0, ry = 0, rz = 0) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x, y, z);
+      mesh.rotation.set(rx, ry, rz);
+      mesh.castShadow = true;
+      group.add(mesh);
+      return mesh;
+    };
+    if (kind === "trap") {
+      part(new THREE.BoxGeometry(1.05, 0.16, 1.05), wood, 0, 0.08, 0);
+      [-0.36, 0, 0.36].forEach(x => [-0.34, 0.10, 0.34].forEach(z =>
+        part(new THREE.ConeGeometry(0.13, 0.62, 4), spike, x, 0.45, z)));
+    } else {
+      part(new THREE.CylinderGeometry(0.55, 0.62, 0.22, 8), wood, 0, 0.11, 0);
+      part(new THREE.CylinderGeometry(0.28, 0.34, 0.30, 8), metal, 0, 0.35, 0);
+      part(new THREE.BoxGeometry(0.60, 0.30, 0.55), metal, 0, 0.61, 0);
+      [-0.18, 0.18].forEach(x => part(new THREE.CylinderGeometry(0.055, 0.055, 0.72, 8),
+        spike, x, 0.61, -0.53, Math.PI / 2, 0, 0));
+    }
+    return group;
+  }
+
+  function disposeDefenseMesh(defense) {
+    scene.remove(defense.mesh);
+    const geometries = new Set(), materials = new Set();
+    defense.mesh.traverse(node => {
+      if (node.geometry) geometries.add(node.geometry);
+      (Array.isArray(node.material) ? node.material : [node.material]).forEach(material => {
+        if (material) materials.add(material);
+      });
+    });
+    geometries.forEach(geometry => geometry.dispose());
+    materials.forEach(material => material.dispose());
+  }
+
+  function addBaseDefense(data) {
+    if (!data || typeof data.id !== "string" || !["trap", "turret"].includes(data.kind) ||
+        ![data.x, data.y, data.z].every(Number.isFinite)) return null;
+    let defense = baseDefenses.find(item => item.id === data.id);
+    if (defense) return defense;
+    if (data.ownerId === localPlayerId) {
+      if (baseDefenses.filter(item => item.ownerId === localPlayerId).length >= 24) return null;
+    } else if (baseDefenses.filter(item => item.ownerId !== localPlayerId).length >= 64 ||
+        baseDefenses.filter(item => item.ownerId === data.ownerId).length >= 24) return null;
+    defense = { id: data.id, ownerId: data.ownerId, kind: data.kind,
+      x: data.x, y: data.y, z: data.z, cooldown: 0, mesh: createDefenseMesh(data.kind) };
+    defense.mesh.position.set(data.x, data.y, data.z);
+    scene.add(defense.mesh);
+    baseDefenses.push(defense);
+    return defense;
+  }
+
+  function sendBaseDefenseSnapshot(targetPlayerId) {
+    send({ type: "base-defenses", ownerId: localPlayerId,
+      defenses: baseDefenses.filter(defense => defense.ownerId === localPlayerId).map(({ id, kind, x, y, z }) => ({ id, kind, x, y, z })),
+      target: targetPlayerId });
+  }
+
+  function applyBaseDefenseSnapshot(packet) {
+    const ownerId = packet.ownerId || packet.playerId;
+    if (typeof ownerId !== "string" || ownerId === localPlayerId || !Array.isArray(packet.defenses) || packet.defenses.length > 64) return;
+    const seen = new Set();
+    packet.defenses.forEach(data => {
+      if (!data || Math.hypot(data.x - state.x, data.z - state.z) > 160) return;
+      const defense = addBaseDefense({ ...data, ownerId });
+      if (defense) seen.add(defense.id);
+    });
+    for (let index = baseDefenses.length - 1; index >= 0; index--) {
+      const defense = baseDefenses[index];
+      if (defense.ownerId !== ownerId || seen.has(defense.id)) continue;
+      disposeDefenseMesh(defense);
+      baseDefenses.splice(index, 1);
+    }
+  }
+
+  function removeRemoteDefenses(ownerId) {
+    for (let index = baseDefenses.length - 1; index >= 0; index--) {
+      const defense = baseDefenses[index];
+      if (defense.ownerId === localPlayerId || (ownerId && defense.ownerId !== ownerId)) continue;
+      disposeDefenseMesh(defense);
+      baseDefenses.splice(index, 1);
+    }
+  }
+
+  function updateBaseDefenses(dt) {
+    baseDefenses.forEach(defense => {
+      if (defense.ownerId !== localPlayerId) return;
+      defense.cooldown = Math.max(0, defense.cooldown - dt);
+      const radius = defense.kind === "turret" ? 22 : 1.35;
+      let target = null, nearest = radius;
+      mobs.forEach(mob => {
+        if (mob.kind !== "zombie") return;
+        const distance = Math.hypot(mob.x - defense.x, mob.z - defense.z);
+        if (distance < nearest) { nearest = distance; target = mob; }
+      });
+      if (!target || defense.cooldown > 0) return;
+      defense.cooldown = defense.kind === "turret" ? 0.82 : 1.1;
+      defense.mesh.rotation.y = Math.atan2(target.x - defense.x, target.z - defense.z);
+      if (defense.kind === "turret") {
+        drawTracer(new THREE.Vector3(defense.x, defense.y + 0.8, defense.z),
+          new THREE.Vector3(target.x, target.y + 0.9, target.z), 0xffc66b);
+        damageMob(target, 26);
+      } else {
+        damageMob(target, 36);
+      }
+    });
+  }
+
+  function placeBaseDefense(kind) {
+    raycaster.setFromCamera(center, camera);
+    const hit = raycaster.intersectObjects(blockGroup.children, false)[0];
+    if (!hit || hit.distance > 12 || hit.face.normal.y < 0.65) {
+      toast("Apunta a una superficie de suelo cercana para colocar la defensa");
+      return false;
+    }
+    if (baseDefenses.filter(defense => defense.ownerId === localPlayerId).length >= 24) {
+      toast("Tu base ya tiene el máximo de 24 defensas");
+      return false;
+    }
+    const x = Math.floor(hit.point.x) + 0.5;
+    const z = Math.floor(hit.point.z) + 0.5;
+    const y = window.voxelGroundMaxInBox
+      ? window.voxelGroundMaxInBox(x, z, 0.35, 0.35, hit.point.y + 2.5) + 0.02
+      : hit.point.y + 0.02;
+    const type = kind === "trap" ? 1 : 2;
+    if (!window.voxelBuildDefense(type)) {
+      pendingDefenseType = 0;
+      basePlacementStatus.textContent = "Elige una defensa y apunta al suelo para colocarla.";
+      toast("No tienes materiales suficientes para construir esa defensa");
+      return false;
+    }
+    const defense = addBaseDefense({ id: `${localPlayerId}:defense:${nextDefenseId++}`,
+      ownerId: localPlayerId, kind, x, y, z });
+    if (defense) send({ type: "base-defense", defense: { id: defense.id, ownerId: localPlayerId, kind, x, y, z } });
+    sendBaseDefenseSnapshot();
+    pendingDefenseType = 0;
+    basePlacementStatus.textContent = "Elige una defensa y apunta al suelo para colocarla.";
+    basePanel.classList.add("hidden");
+    toast(kind === "turret" ? "Torreta montada: ataca zombis cercanos" : "Trampa colocada: dañará a los zombis que la pisen");
+    return true;
   }
 
   const fallingMeshes = new Map();
@@ -1366,6 +1571,8 @@
   const forgePanel = document.querySelector("#forge-panel");
   const chestPanel = document.querySelector("#chest-panel");
   const skillsPanel = document.querySelector("#skills-panel");
+  const basePanel = document.querySelector("#base-panel");
+  const basePlacementStatus = document.querySelector("#base-placement-status");
   const sniperScopeOverlay = document.querySelector("#sniper-scope-overlay");
   if (sniperScopeOverlay) sniperScopeOverlay.hidden = true;
   const inviteCodeInput = document.querySelector("#invite-code");
@@ -3470,6 +3677,7 @@
     }
     vehicles.forEach(v => send({ type: "vehicle", vehicle: serializeVehicle(v), target: targetPlayerId }));
     sendMobSnapshot(targetPlayerId);
+    sendBaseDefenseSnapshot(targetPlayerId);
   }
 
   function sendPlayerState() {
@@ -3495,6 +3703,12 @@
           mob.ownerId = localPlayerId;
           mob.id = `${localPlayerId}:${mob.id.slice(mob.id.lastIndexOf(":") + 1)}`;
         });
+        baseDefenses.forEach(defense => {
+          if (defense.ownerId === previousLocalPlayerId) {
+            defense.ownerId = localPlayerId;
+            defense.id = `${localPlayerId}:defense:${nextDefenseId++}`;
+          }
+        });
       }
       lastRoomCount = dataChannel.peerCount || 1;
       connectionLabel.textContent = lanMode ? `● LAN ${lastRoomCount}/32`
@@ -3504,6 +3718,7 @@
         : dataChannel.isRelay ? "Conexión online establecida" : "Conexión directa P2P establecida");
       if (!dataChannel.isRelay && dataChannel.role === "host") sendWorldSnapshot();
       sendMobSnapshot();
+      sendBaseDefenseSnapshot();
       sendPlayerState();
       if (playerSkinData) send({ type: "skin", data: playerSkinData });
       clearInterval(pingInterval);
@@ -3519,6 +3734,7 @@
       connectionLabel.style.color = "";
       clearRemotePlayers();
       removeRemoteMobs();
+      removeRemoteDefenses();
       if (channel === dataChannel) channel = null;
       if (peer && (peer === dataChannel || peer.connectionState === "closed" || peer.connectionState === "failed")) {
         peer = null;
@@ -3532,7 +3748,10 @@
 
       if (packet.type === "player-joined" && typeof packet.playerId === "string") {
         if (dataChannel.role === "host") sendWorldSnapshot(packet.playerId);
-        else sendMobSnapshot(packet.playerId);
+        else {
+          sendMobSnapshot(packet.playerId);
+          sendBaseDefenseSnapshot(packet.playerId);
+        }
         sendPlayerState();
         if (playerSkinData) send({ type: "skin", data: playerSkinData });
         return;
@@ -3540,6 +3759,7 @@
       if (packet.type === "player-left" && typeof packet.playerId === "string") {
         removeRemotePlayer(packet.playerId);
         removeRemoteMobs(packet.playerId);
+        removeRemoteDefenses(packet.playerId);
         return;
       }
       if (packet.type === "room-count" && Number.isInteger(packet.count)) {
@@ -3549,6 +3769,13 @@
       }
       if (packet.type === "mobs") {
         applyMobSnapshot(packet);
+      } else if (packet.type === "base-defense" && packet.defense) {
+        const ownerId = packet.defense.ownerId || packet.playerId;
+        if (ownerId !== localPlayerId && Math.hypot(packet.defense.x - state.x, packet.defense.z - state.z) <= 160) {
+          addBaseDefense({ ...packet.defense, ownerId });
+        }
+      } else if (packet.type === "base-defenses") {
+        applyBaseDefenseSnapshot(packet);
       } else if (packet.type === "mob-hit" && typeof packet.mobId === "string" && Number.isFinite(packet.damage)) {
         const mob = mobs.find(candidate => candidate.id === packet.mobId && candidate.ownerId === localPlayerId);
         if (mob) damageMob(mob, packet.damage, true);
@@ -4108,6 +4335,7 @@
     if (forgePanel) forgePanel.classList.add("hidden");
     if (chestPanel) chestPanel.classList.add("hidden");
     if (skillsPanel) skillsPanel.classList.add("hidden");
+    if (basePanel) basePanel.classList.add("hidden");
   }
 
   function openMultiplayer() {
@@ -4118,6 +4346,29 @@
     keys.clear();
     firing = false;
     multiplayerPanel.classList.remove("hidden");
+  }
+
+  function openBasePanel() {
+    if (!hasEnteredGame) return;
+    closeAllModals();
+    welcome.classList.add("hidden");
+    document.exitPointerLock();
+    keys.clear();
+    firing = false;
+    basePanel.classList.remove("hidden");
+  }
+
+  function startDefensePlacement(kind) {
+    const type = kind === "trap" ? 1 : 2;
+    if (!window.voxelCanBuildDefense(type)) {
+      toast("No tienes materiales suficientes; consulta los costes en el panel de base");
+      return;
+    }
+    pendingDefenseType = type;
+    basePlacementStatus.textContent = `Colocación activa: haz clic izquierdo sobre el terreno para ${kind === "trap" ? "poner la trampa" : "montar la torreta"}. Esc cancela.`;
+    basePanel.classList.add("hidden");
+    toast(kind === "trap" ? "Apunta al suelo y pulsa clic izquierdo para poner la trampa" : "Apunta al suelo y pulsa clic izquierdo para montar la torreta");
+    lockPointer();
   }
 
   function closeMultiplayer() {
@@ -4522,7 +4773,8 @@
     const isSword = selectedWeapon === "tool" && [2, 19, 20].includes(selectedPickaxeRecipe);
     const mobTarget = mobs.find(m => Math.hypot(m.x - state.x, m.z - state.z) <= 3.2);
     if (mobTarget) {
-      damageMob(mobTarget, isSword ? 42 : isKnife ? 32 : 10);
+      const swordDamage = selectedPickaxeRecipe === 2 ? 48 : selectedPickaxeRecipe === 20 ? 32 : 20;
+      damageMob(mobTarget, isSword ? swordDamage : isKnife ? 36 : 10);
       if (isKnife && window.voxelWearEquipment(47) <= 0) {
         clearEquippedFromQuickbar();
         toast("¡Cuchillo roto! Repáralo en una Forja");
@@ -4791,6 +5043,10 @@
   }
 
   function editBlock(event) {
+    if (event.button === 0 && pendingDefenseType) {
+      placeBaseDefense(pendingDefenseType === 1 ? "trap" : "turret");
+      return;
+    }
     if (event.button === 2) {
       raycaster.setFromCamera(center, camera);
       const tableHit = raycaster.intersectObjects(blockGroup.children, false)[0];
@@ -4851,7 +5107,8 @@
         if (miningMouseHeld || touchMiningActive) {
           setTimeout(() => { if (miningMouseHeld || touchMiningActive) editBlock({ button: 0 }); }, 35);
         }
-      }, 450);
+      }, selectedPickaxeRecipe === 3 ? 270 : selectedPickaxeRecipe === 15 ? 340
+        : selectedPickaxeRecipe === 14 ? 400 : 450);
     }
   }
 
@@ -4976,6 +5233,10 @@
   document.querySelector("#multiplayer-close").addEventListener("click", closeMultiplayer);
   document.querySelector("#multiplayer-disconnect").addEventListener("click", disconnectPeer);
   document.querySelector("#controls-open").addEventListener("click", showControls);
+  document.querySelector("#base-open").addEventListener("click", openBasePanel);
+  document.querySelector("#base-close").addEventListener("click", () => basePanel.classList.add("hidden"));
+  document.querySelector("#build-spike-trap").addEventListener("click", () => startDefensePlacement("trap"));
+  document.querySelector("#build-turret").addEventListener("click", () => startDefensePlacement("turret"));
   document.querySelector("#controls-close").addEventListener("click", closeControls);
   document.querySelector("#controls-reset").addEventListener("click", () => {
     bindings = { ...defaultBindings };
@@ -5028,12 +5289,19 @@
       return;
     }
     if (event.code === "Escape") {
+      if (pendingDefenseType) {
+        pendingDefenseType = 0;
+        basePlacementStatus.textContent = "Elige una defensa y apunta al suelo para colocarla.";
+        toast("Colocación cancelada");
+        return;
+      }
       if (!inventoryPanel.classList.contains("hidden")) { closeInventory(); return; }
       if (!attachmentsPanel.classList.contains("hidden")) { closeAttachments(); return; }
       if (!trunkPanel.classList.contains("hidden")) { closeTrunk(); return; }
       if (forgePanel && !forgePanel.classList.contains("hidden")) { forgePanel.classList.add("hidden"); lockPointer(); return; }
       if (chestPanel && !chestPanel.classList.contains("hidden")) { chestPanel.classList.add("hidden"); lockPointer(); return; }
       if (skillsPanel && !skillsPanel.classList.contains("hidden")) { skillsPanel.classList.add("hidden"); lockPointer(); return; }
+      if (basePanel && !basePanel.classList.contains("hidden")) { basePanel.classList.add("hidden"); lockPointer(); return; }
       if (!controlsPanel.classList.contains("hidden")) { closeControls(); return; }
       if (!multiplayerPanel.classList.contains("hidden")) { closeMultiplayer(); return; }
     }
@@ -5045,6 +5313,13 @@
       if (skillsPanel && !skillsPanel.classList.contains("hidden")) {
         skillsPanel.classList.add("hidden"); lockPointer();
       } else openSkills();
+      return;
+    }
+    if (event.code === "KeyH" && !event.repeat) {
+      if (!basePanel.classList.contains("hidden")) {
+        basePanel.classList.add("hidden");
+        lockPointer();
+      } else openBasePanel();
       return;
     }
     const action = findAction(event.code);
@@ -5223,7 +5498,8 @@
         } else if (action === "break" && !weaponSettings[selectedWeapon]) {
           touchMiningActive = true;
           editBlock({ button: 0 });
-        } else if (action === "place" && selectedWeapon === "block") applyBlockEdit(false);
+        } else if (action === "place" && pendingDefenseType) placeBaseDefense(pendingDefenseType === 1 ? "trap" : "turret");
+        else if (action === "place" && selectedWeapon === "block") applyBlockEdit(false);
         else if (action === "reload") reloadWeapon();
         else if (action === "melee") meleeAttack();
       });
@@ -5356,15 +5632,20 @@
     }
 
     const dayPhase = (now / 1000 / 480) % 1;
+    const dayCycle = Math.floor(now / 480_000);
     const daylight = 0.08 + 0.92 * (0.5 + 0.5 * Math.cos(dayPhase * Math.PI * 2));
     isNightTime = dayPhase >= 0.25 && dayPhase < 0.75;
+    if (isNightTime && dayCycle >= 4 && dayCycle % 4 === 0 && lastZombieWaveCycle !== dayCycle) {
+      spawnZombieWave(dayCycle);
+    }
     scene.background.copy(daySky).lerp(nightSky, 1 - daylight);
     scene.fog.color.copy(scene.background);
     sun.position.set(Math.cos(dayPhase * Math.PI * 2) * 28, Math.sin(dayPhase * Math.PI * 2) * 32, 16);
     sun.intensity = 0.08 + daylight * 2.17;
     hemisphere.intensity = 0.55 + daylight * 1.45;
     const dayLabel = document.querySelector("#day-phase");
-    if (dayLabel) dayLabel.textContent = isNightTime ? "☾ Noche" : "☀ Día";
+    if (dayLabel) dayLabel.textContent = isNightTime
+      ? `☾ Noche${lastZombieWaveCycle === dayCycle ? ` · Oleada ${Math.floor(dayCycle / 4)}` : ""}` : "☀ Día";
 
     if (miningTarget && pendingBreakTimer) {
       const progress = Math.min(1, (now - miningStartedAt) / 450);
@@ -5435,6 +5716,7 @@
         window.voxelFoodRevision() !== lastRenderedFoodRevision) renderInventory();
 
     updateMobs(dt);
+    updateBaseDefenses(dt);
     updateVehicleWorldPositions(dt);
     renderWorld();
     renderDrops();

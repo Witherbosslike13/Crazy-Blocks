@@ -31,6 +31,7 @@
           </div>
           <button id="skills-open" class="hud-action-btn" type="button" title="Habilidades (K)">K · Habilidades</button>
           <button id="attachments-open" class="hud-action-btn" type="button" title="Armero y accesorios (Z)">Z · Armero</button>
+          <button id="base-open" class="hud-action-btn" type="button" title="Construcción y defensas (H)">H · Base</button>
           <button id="multiplayer-open" class="multiplayer-open" type="button">Multijugador</button>
           <button id="controls-open" class="controls-open" type="button" aria-label="Cambiar controles" title="Cambiar controles">⚙</button>
         </div>
@@ -165,6 +166,18 @@
         <p id="signaling-help">Configura la URL del Worker una vez en cada navegador. El código expira a los 10 minutos; el relay retransmite la partida.</p>
       </div>
       <button id="multiplayer-close" class="panel-close" type="button">Volver al juego</button>
+    </aside>
+
+    <aside id="base-panel" class="panel hidden" aria-label="Construcción de bases">
+      <div class="eyebrow">SUPERVIVENCIA · DEFENSAS</div>
+      <h2>Construcción de bases</h2>
+      <p class="menu-help">Coloca bloques desde el inventario para levantar tu base. Las defensas se montan sobre terreno firme y atacan a los zombis cercanos.</p>
+      <div class="base-defense-options">
+        <button id="build-spike-trap" type="button">Colocar trampa de pinchos<br><small>4 tablones · 2 palos · 1 hierro</small></button>
+        <button id="build-turret" type="button">Montar torreta automática<br><small>8 tablones · 4 hierro · 2 cobre · 1 batería</small></button>
+      </div>
+      <p id="base-placement-status" class="menu-help">Elige una defensa y apunta al suelo para colocarla.</p>
+      <button id="base-close" class="panel-close" type="button">Volver al juego</button>
     </aside>
 
     <section id="controls-panel" class="panel controls-panel hidden" aria-label="Cambiar controles">

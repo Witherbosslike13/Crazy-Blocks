@@ -1308,6 +1308,21 @@ input[type="url"] {
   gap: 16px;
 }
 
+.base-defense-options {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0 12px;
+}
+
+.base-defense-options button {
+  text-align: left;
+  line-height: 1.6;
+}
+
+.base-defense-options small {
+  color: #b8c5b4;
+}
+
 .gunsmith-weapon-banner {
   display: flex;
   justify-content: space-between;
