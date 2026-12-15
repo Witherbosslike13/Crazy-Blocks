@@ -306,10 +306,44 @@ body {
   inset: 0;
   pointer-events: none;
   z-index: 1;
-  background:
-    linear-gradient(to right, transparent calc(50% - 1px), #111c 50%, transparent calc(50% + 1px)),
-    linear-gradient(to bottom, transparent calc(50% - 1px), #111c 50%, transparent calc(50% + 1px)),
-    radial-gradient(circle at center, transparent 27%, #070c09ee 28.5%, #050807fa 70%);
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at center, transparent 0 42%, #080c0980 43% 46%, transparent 47% 54%, #05080766 56% 100%);
+}
+
+.scope-reticle {
+  position: relative;
+  width: min(58vmin, 520px);
+  aspect-ratio: 1;
+  border: 1px solid #d5e0d788;
+  border-radius: 50%;
+  filter: drop-shadow(0 1px 2px #000);
+  color: #ff554d;
+}
+
+.scope-reticle::before, .scope-reticle::after {
+  content: "";
+  position: absolute;
+  background: currentColor;
+  opacity: .9;
+}
+
+.scope-reticle::before { width: 100%; height: 1px; left: 0; top: 50%; }
+.scope-reticle::after { height: 100%; width: 1px; top: 0; left: 50%; }
+.scope-reticle[data-type="holo"] { color: #7dff91; width: min(48vmin, 440px); }
+.scope-reticle[data-type="holo"]::before { width: 42%; left: 29%; }
+.scope-reticle[data-type="holo"]::after { height: 42%; top: 29%; }
+.scope-reticle[data-type="acog"] { color: #ffd35c; width: min(38vmin, 360px); }
+.scope-reticle[data-type="acog"]::before { width: 0; height: 0; left: calc(50% - 9px); top: calc(50% - 2px); background: transparent; border-left: 9px solid transparent; border-right: 9px solid transparent; border-top: 20px solid currentColor; }
+.scope-reticle[data-type="acog"]::after { height: 20%; top: 28%; }
+.scope-reticle[data-type="sniper_scope"] { color: #ff554d; width: min(72vmin, 680px); }
+.scope-reticle[data-type="sniper_scope"]::before { width: 110%; left: -5%; }
+.scope-reticle[data-type="sniper_scope"]::after { height: 110%; top: -5%; }
+.scope-reticle[data-type="red_dot"] { color: #ff493f; width: min(34vmin, 320px); }
+.scope-reticle[data-type="red_dot"]::before, .scope-reticle[data-type="red_dot"]::after { display: none; }
+.scope-reticle[data-type="red_dot"] i { position: absolute; width: 7px; height: 7px; background: currentColor; border-radius: 50%; left: calc(50% - 3.5px); top: calc(50% - 3.5px); box-shadow: 0 0 5px currentColor; }
+.scope-reticle[data-type="holo"] i { position: absolute; width: 24px; height: 24px; border: 1px solid currentColor; border-radius: 50%; left: calc(50% - 12px); top: calc(50% - 12px); }
+.scope-reticle[data-type="sniper_scope"] i { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; border: 1px solid currentColor; border-radius: 50%; transform: translate(-50%, -50%); }
 }
 
 .sniper-scope-overlay.hidden {

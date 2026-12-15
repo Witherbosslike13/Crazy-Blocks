@@ -4,6 +4,8 @@ import org.teavm.jso.JSBody;
 import org.teavm.jso.JSExport;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -14,6 +16,11 @@ import java.util.Set;
 public final class Game {
     private static final int CHUNK_SIZE = 16;
     private static int loadRadius = 4;
+    private static int queuedCenterX = Integer.MIN_VALUE;
+    private static int queuedCenterZ = Integer.MIN_VALUE;
+    private static int queuedRadius = -1;
+    private static double chunkStreamClock;
+    private static boolean initialChunksGenerated;
     private static final double STEP_HEIGHT = 1.0;
     private static final double PLAYER_RADIUS = 0.28;
     private static final double PLAYER_HEIGHT = 1.8;
@@ -55,11 +62,14 @@ public final class Game {
     private static final byte GRAVE_BLOCK = 38;
     private static final int VEG_SLOT = 33;
     private static final int FRUIT_SLOT = 34;
+    private static final int FRESH_MEAT_SLOT = 39;
     private static final int MEDKIT_SLOT = 20;
     private static int worldWidth = 1000000;
     private static int worldHeight = 64;
     private static int worldDepth = 1000000;
     private static final Map<Long, Chunk> chunks = new HashMap<>();
+    private static final List<Long> chunkQueue = new ArrayList<>();
+    private static final Set<Long> queuedChunks = new HashSet<>();
     private static final Map<String, Byte> editedBlocks = new HashMap<>();
     private static final Map<Integer, Pickup> pickups = new HashMap<>();
     private static final Map<Integer, Drop> drops = new HashMap<>();
@@ -92,6 +102,12 @@ public final class Game {
     private static boolean initialized;
     private static boolean creativeMode;
     private static int chunkRevision;
+    private static int dropRevision;
+    private static int dropMotionRevision;
+    private static int meatFreshness = 100;
+    private static int foodRevision;
+    private static double cannedDecayRemainder;
+    private static double meatDecayRemainder;
 
     private static double x = 64;
     private static double z = 64;
@@ -505,17 +521,51 @@ public final class Game {
     private static void updateLoadedChunks() {
         int centerX = Math.floorDiv((int) Math.floor(x), CHUNK_SIZE);
         int centerZ = Math.floorDiv((int) Math.floor(z), CHUNK_SIZE);
-        for (int cx = centerX - loadRadius; cx <= centerX + loadRadius; cx++) {
-            for (int cz = centerZ - loadRadius; cz <= centerZ + loadRadius; cz++) {
-                if (!chunks.containsKey(chunkKey(cx, cz))) generateChunk(cx, cz);
+        if (!initialChunksGenerated) {
+            for (int cx = centerX - loadRadius; cx <= centerX + loadRadius; cx++) {
+                for (int cz = centerZ - loadRadius; cz <= centerZ + loadRadius; cz++) {
+                    if (!chunks.containsKey(chunkKey(cx, cz))) generateChunk(cx, cz);
+                }
             }
+            initialChunksGenerated = true;
+            queuedCenterX = centerX;
+            queuedCenterZ = centerZ;
+            queuedRadius = loadRadius;
+        } else if (centerX != queuedCenterX || centerZ != queuedCenterZ || loadRadius != queuedRadius) {
+            chunkQueue.clear();
+            queuedChunks.clear();
+            List<Long> missing = new ArrayList<>();
+            for (int cx = centerX - loadRadius; cx <= centerX + loadRadius; cx++) {
+                for (int cz = centerZ - loadRadius; cz <= centerZ + loadRadius; cz++) {
+                    long key = chunkKey(cx, cz);
+                    if (!chunks.containsKey(key)) missing.add(key);
+                }
+            }
+            Collections.sort(missing, Comparator.comparingInt(key -> {
+                int cx = (int) (key >> 32), cz = (int) (long) key;
+                int dx = cx - centerX, dz = cz - centerZ;
+                return dx * dx + dz * dz;
+            }));
+            chunkQueue.addAll(missing);
+            queuedChunks.addAll(missing);
+            queuedCenterX = centerX;
+            queuedCenterZ = centerZ;
+            queuedRadius = loadRadius;
+        }
+        if (chunkStreamClock >= 0.20 && !chunkQueue.isEmpty()) {
+            long key = chunkQueue.remove(0);
+            queuedChunks.remove(key);
+            int cx = (int) (key >> 32), cz = (int) (long) key;
+            if (!chunks.containsKey(key) && Math.abs(cx - centerX) <= loadRadius
+                    && Math.abs(cz - centerZ) <= loadRadius) generateChunk(cx, cz);
+            chunkStreamClock = 0;
         }
         Iterator<Map.Entry<Long, Chunk>> iterator = chunks.entrySet().iterator();
         while (iterator.hasNext()) {
             long key = iterator.next().getKey();
             int cx = (int) (key >> 32);
             int cz = (int) key;
-            if (Math.abs(cx - centerX) > loadRadius || Math.abs(cz - centerZ) > loadRadius) {
+            if (Math.abs(cx - centerX) > loadRadius + 1 || Math.abs(cz - centerZ) > loadRadius + 1) {
                 iterator.remove();
                 chunkRevision++;
             }
@@ -727,14 +777,15 @@ public final class Game {
     private static final class GraveContents {
         private final int[] inventory, resources, durability, attachments, canned;
         private final boolean[] crafted;
-        private final int cannedCount, armor, backpack;
+        private final int cannedCount, armor, backpack, meatFreshness;
 
         private GraveContents(int[] inventory, int[] resources, boolean[] crafted, int[] durability,
-                int[] attachments, int[] canned, int cannedCount, int armor, int backpack) {
+                int[] attachments, int[] canned, int cannedCount, int armor, int backpack, int meatFreshness) {
             this.inventory = inventory.clone(); this.resources = resources.clone();
             this.crafted = crafted.clone(); this.durability = durability.clone();
             this.attachments = attachments.clone(); this.canned = canned.clone();
             this.cannedCount = cannedCount; this.armor = armor; this.backpack = backpack;
+            this.meatFreshness = meatFreshness;
         }
 
         private void restore() {
@@ -745,6 +796,7 @@ public final class Game {
             System.arraycopy(attachments, 0, attachmentCounts, 0, attachments.length);
             System.arraycopy(canned, 0, cannedConditions, 0, canned.length);
             Game.cannedCount = cannedCount; selectedArmor = armor; selectedBackpack = backpack;
+            Game.meatFreshness = meatFreshness;
         }
     }
 
@@ -859,6 +911,7 @@ public final class Game {
             } else {
                 drop.y = nextY;
             }
+            dropMotionRevision++;
         }
     }
 
@@ -867,6 +920,7 @@ public final class Game {
         while (drops.containsKey(id)) id = (int) (Math.random() * Integer.MAX_VALUE);
         Drop drop = new Drop(id, bx + 0.5, by + 1.25, bz + 0.5, type, amount);
         drops.put(id, drop);
+        dropRevision++;
         latestDrop = drop;
         return drop;
     }
@@ -887,6 +941,28 @@ public final class Game {
         }
         if (malestarTimer > 0) {
             malestarTimer = Math.max(0, malestarTimer - dt);
+        }
+        if (cannedCount > 0) {
+            cannedDecayRemainder += dt / 30.0;
+            int decay = (int) cannedDecayRemainder;
+            if (decay > 0) {
+                cannedDecayRemainder -= decay;
+                for (int i = 0; i < cannedCount; i++) cannedConditions[i] = Math.max(0, cannedConditions[i] - decay);
+                foodRevision++;
+            }
+        }
+        if (inventory[FRESH_MEAT_SLOT] > 0) {
+            meatDecayRemainder += dt / (30.0 / 1.3);
+            int decay = (int) meatDecayRemainder;
+            if (decay > 0) {
+                meatDecayRemainder -= decay;
+                meatFreshness = Math.max(0, meatFreshness - decay);
+                if (meatFreshness == 0) inventory[FRESH_MEAT_SLOT] = 0;
+                foodRevision++;
+            }
+        } else {
+            meatFreshness = 100;
+            meatDecayRemainder = 0;
         }
         hungerClock += dt;
         thirstClock += dt;
@@ -957,7 +1033,6 @@ public final class Game {
                     if (!intersectsSolidBlock(x, feetY, nextZ)) z = nextZ;
                 }
             }
-            updateLoadedChunks();
             boolean jumpDown = (input & 32) != 0;
             if (jumpDown && !jumpWasDown && grounded && !vehicleActive) {
                 verticalVelocity = 8.0;
@@ -1006,6 +1081,8 @@ public final class Game {
             jumpWasDown = false;
             vehicleActive = false;
         }
+        chunkStreamClock += dt;
+        updateLoadedChunks();
         updateDropPhysics(dt);
         updateSurvival(dt);
         double attackMultiplier = malestarTimer > 0 ? 0.65 : 1.0;
@@ -1266,7 +1343,7 @@ public final class Game {
                 if (!hasItems) return "null";
                 graves.put(blockKey(gx, gy, gz), new GraveContents(inventory, resources, crafted,
                         equipmentDurability, attachmentCounts, cannedConditions, cannedCount,
-                        selectedArmor, selectedBackpack));
+                        selectedArmor, selectedBackpack, meatFreshness));
                 java.util.Arrays.fill(inventory, 0);
                 java.util.Arrays.fill(resources, 0);
                 java.util.Arrays.fill(crafted, false);
@@ -1274,6 +1351,7 @@ public final class Game {
                 java.util.Arrays.fill(attachmentCounts, 0);
                 java.util.Arrays.fill(cannedConditions, 0);
                 cannedCount = 0;
+                meatFreshness = 100;
                 selectedArmor = 0;
                 selectedBackpack = 0;
                 selectedPickaxe = 0;
@@ -1315,6 +1393,44 @@ public final class Game {
             json.append(cannedConditions[index]);
         }
         return json.append(']').toString();
+    }
+
+    @JSExport
+    public static int voxelDropRevision() { return dropRevision; }
+
+    @JSExport
+    public static int voxelDropMotionRevision() { return dropMotionRevision; }
+
+    @JSExport
+    public static String voxelSpawnDrop(int type, int amount, double dx, double dy, double dz) {
+        if (!inside((int) Math.floor(dx), (int) Math.floor(dy), (int) Math.floor(dz))
+                || amount < 1 || amount > 999 || !isValidDropType(type)) return "null";
+        int bx = (int) Math.floor(dx), by = (int) Math.floor(dy), bz = (int) Math.floor(dz);
+        return dropJson(createDrop(bx, by, bz, type, amount));
+    }
+
+    private static boolean isValidDropType(int type) {
+        return type == FRESH_MEAT_SLOT || type == DIRTY_WATER_SLOT || type == CANNED_FOOD_SLOT
+                || type == FOOD_SLOT || type == VEG_SLOT || type == FRUIT_SLOT || type == IRON_ORE
+                || type == COPPER_ORE || type == COAL_ORE;
+    }
+
+    @JSExport
+    public static int voxelMeatFreshness() { return meatFreshness; }
+
+    @JSExport
+    public static int voxelFoodRevision() { return foodRevision; }
+
+    @JSExport
+    public static int voxelEatFreshMeat() {
+        if (inventory[FRESH_MEAT_SLOT] <= 0 || hunger >= 100) return 0;
+        if (!creativeMode) inventory[FRESH_MEAT_SLOT]--;
+        hunger = Math.min(100, hunger + (meatFreshness >= 40 ? 38 : 20));
+        if (meatFreshness < 35 && !creativeMode && Math.random() < 0.75) {
+            malestarTimer = Math.max(malestarTimer, 55.0);
+            return 2;
+        }
+        return 1;
     }
 
     @JSExport
@@ -1722,6 +1838,7 @@ public final class Game {
         used += ceilStack(inventory[MEDKIT_SLOT], 10);
         used += ceilStack(inventory[FOOD_SLOT], 10);
         used += ceilStack(inventory[WATER_SLOT], 10);
+        used += ceilStack(inventory[FRESH_MEAT_SLOT], 16);
         used += ceilStack(inventory[GRENADE_SLOT], 5);
         used += ceilStack(inventory[FUEL_CAN_SLOT], 5);
         used += ceilStack(inventory[BATTERY_SLOT], 2);
@@ -1758,6 +1875,8 @@ public final class Game {
         if (type == MEDKIT_SLOT) return inventory[MEDKIT_SLOT] + drop.amount <= 999 && canAddStack(inventory[MEDKIT_SLOT], drop.amount, 10);
         if (type == FOOD_SLOT) return inventory[FOOD_SLOT] + drop.amount <= 999 && canAddStack(inventory[FOOD_SLOT], drop.amount, 10);
         if (type == WATER_SLOT) return inventory[WATER_SLOT] + drop.amount <= 999 && canAddStack(inventory[WATER_SLOT], drop.amount, 10);
+        if (type == DIRTY_WATER_SLOT) return inventory[DIRTY_WATER_SLOT] + drop.amount <= 999 && canAddStack(inventory[DIRTY_WATER_SLOT], drop.amount, 10);
+        if (type == FRESH_MEAT_SLOT) return inventory[FRESH_MEAT_SLOT] + drop.amount <= 999 && canAddStack(inventory[FRESH_MEAT_SLOT], drop.amount, 16);
         if (type == GRENADE_SLOT) return inventory[GRENADE_SLOT] + drop.amount <= 999 && canAddStack(inventory[GRENADE_SLOT], drop.amount, 5);
         if (type == STICK_SLOT) return inventory[STICK_SLOT] + drop.amount <= 999 && canAddStack(inventory[STICK_SLOT], drop.amount, 64);
         if (type == VEG_SLOT) return inventory[VEG_SLOT] + drop.amount <= 999 && canAddStack(inventory[VEG_SLOT], drop.amount, 16);
@@ -2114,7 +2233,7 @@ public final class Game {
     public static void voxelApplyDrop(int id, double dx, double dy, double dz, int type, int amount) {
         if (id < 0 || !inside((int) Math.floor(dx), (int) Math.floor(dy), (int) Math.floor(dz))
                 || type <= AIR || type > 91 || amount < 1 || amount > 999) return;
-        if (!drops.containsKey(id)) drops.put(id, new Drop(id, dx, dy, dz, type, amount));
+        if (!drops.containsKey(id)) { drops.put(id, new Drop(id, dx, dy, dz, type, amount)); dropRevision++; }
     }
 
     @JSExport
@@ -2133,6 +2252,7 @@ public final class Game {
                 resources[resourceIndex] -= amount;
             }
         } else if ((itemCode >= 20 && itemCode <= 23) || itemCode == STICK_SLOT
+                || itemCode == DIRTY_WATER_SLOT || itemCode == FRESH_MEAT_SLOT
                 || itemCode == FUEL_CAN_SLOT || itemCode == BATTERY_SLOT) {
             int inventorySlot = itemCode;
             if (inventory[inventorySlot] < amount) return false;
@@ -2172,6 +2292,7 @@ public final class Game {
         Drop drop = drops.get(id);
         if (drop == null || (!creativeMode && !canReceiveDrop(drop))) return "null";
         drops.remove(id);
+        dropRevision++;
         if (!creativeMode) {
             if (drop.type == IRON_ORE) resources[0] = Math.min(999, resources[0] + drop.amount);
             else if (drop.type == COPPER_ORE) resources[1] = Math.min(999, resources[1] + drop.amount);
@@ -2180,9 +2301,11 @@ public final class Game {
             else if (drop.type == LEAD_ORE) resources[4] = Math.min(999, resources[4] + drop.amount);
             else if (drop.type == URANIUM_ORE) resources[5] = Math.min(999, resources[5] + drop.amount);
             else if ((drop.type >= 20 && drop.type <= 23) || drop.type == STICK_SLOT
+                    || drop.type == DIRTY_WATER_SLOT || drop.type == FRESH_MEAT_SLOT
                     || drop.type == FUEL_CAN_SLOT || drop.type == BATTERY_SLOT
                     || drop.type == VEG_SLOT || drop.type == FRUIT_SLOT) {
                 inventory[drop.type] = Math.min(999, inventory[drop.type] + drop.amount);
+                if (drop.type == FRESH_MEAT_SLOT && meatFreshness == 0) meatFreshness = 100;
             } else if (drop.type == CANNED_FOOD_SLOT) {
                 voxelAddCannedFood(drop.amount);
             } else if (drop.type >= 80 && drop.type < 80 + ATTACHMENT_COUNT) {
@@ -2204,7 +2327,7 @@ public final class Game {
 
     @JSExport
     public static void voxelApplyDropCollection(int id) {
-        drops.remove(id);
+        if (drops.remove(id) != null) dropRevision++;
         chunkRevision++;
     }
 
@@ -2370,9 +2493,10 @@ public final class Game {
             if (!creativeMode) resources[idx] += delta;
             return true;
         }
-        if (isPlaceable(code) || code == STICK_SLOT || (code >= 20 && code <= 23)
+        if (isPlaceable(code) || code == STICK_SLOT || code == DIRTY_WATER_SLOT || code == FRESH_MEAT_SLOT || (code >= 20 && code <= 23)
                 || code == FUEL_CAN_SLOT || code == BATTERY_SLOT) {
             int stackSize = (code == MEDKIT_SLOT || code == FOOD_SLOT || code == WATER_SLOT) ? 10
+                    : code == DIRTY_WATER_SLOT ? 10 : code == FRESH_MEAT_SLOT ? 16
                     : (code == GRENADE_SLOT || code == FUEL_CAN_SLOT) ? 5
                     : code == BATTERY_SLOT ? 2 : 64;
             if (delta < 0) {
@@ -2382,6 +2506,7 @@ public final class Game {
                 return true;
             }
             if (!creativeMode && (inventory[code] + delta > 999 || !canAddStack(inventory[code], delta, stackSize))) return false;
+            if (code == FRESH_MEAT_SLOT && delta > 0 && inventory[code] == 0) meatFreshness = 100;
             if (!creativeMode) inventory[code] += delta;
             return true;
         }

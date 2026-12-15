@@ -458,7 +458,7 @@
     const color = type === 20 ? 0xe77973 : type === 21 ? 0xc6a36a
       : type === 22 ? 0x65b4cb : type === 23 ? 0x58654b
         : type === 27 ? 0xd95645 : type === 28 ? 0x4ca6cf
-          : type === 29 ? 0xc8a463 : type >= 80 ? 0x496d5e
+          : type === 29 ? 0xc8a463 : type === 39 ? 0xb4544a : type >= 80 ? 0x496d5e
             : type >= 69 ? 0x677b48 : type >= 40 ? 0x8b9290 : 0xe1c36a;
     const material = new THREE.MeshStandardMaterial({ color, metalness: type >= 40 ? 0.42 : 0.1, roughness: 0.55 });
     specialDropMaterials.set(type, material);
@@ -632,15 +632,24 @@
       const idx = mobs.indexOf(mob);
       if (idx >= 0) mobs.splice(idx, 1);
       if (mob.kind === "zombie") {
-        window.voxelAddCannedFood(25 + Math.floor(Math.random() * 65));
-        toast("Zombie eliminado · +1 Comida enlatada");
+        const loot = Math.random();
+        if (loot < 0.42) spawnEntityDrop(mob, 7, 1 + (Math.random() < 0.2 ? 1 : 0));
+        else if (loot < 0.78) spawnEntityDrop(mob, 29, 45 + Math.floor(Math.random() * 45));
+        else if (loot < 0.90) spawnEntityDrop(mob, 21, 1);
+        else spawnEntityDrop(mob, 30, 1);
+        toast("Zombie eliminado · recursos en el suelo");
       } else {
-        window.voxelAddCannedFood(70 + Math.floor(Math.random() * 30));
-        toast("Animal cazado · +1 Carne/Lata fresca");
+        spawnEntityDrop(mob, 39, 1 + Math.floor(Math.random() * 3));
+        toast("Animal cazado · carne fresca en el suelo");
       }
       if (!inventoryPanel.classList.contains("hidden")) renderInventory();
       spawnMobs();
     }
+  }
+
+  function spawnEntityDrop(mob, type, amount) {
+    const drop = JSON.parse(window.voxelSpawnDrop(type, amount, mob.x, mob.y + 0.4, mob.z));
+    if (drop) send({ type: "drop", drop });
   }
 
   function updateMobs(dt) {
@@ -775,6 +784,8 @@
 
   const pickupMeshes = new Map();
   const dropMeshes = new Map();
+  let dropRenderRevision = -1;
+  let dropMotionRevision = -1;
   let worldSignature = -1;
   const minimap = document.querySelector("#minimap");
   const minimapContext = minimap.getContext("2d");
@@ -881,6 +892,24 @@
   }
 
   function renderDrops() {
+    const revision = window.voxelDropRevision();
+    const motionRevision = window.voxelDropMotionRevision();
+    if (revision === dropRenderRevision) {
+      if (motionRevision === dropMotionRevision) return;
+      const current = new Map(JSON.parse(window.voxelDrops()).map(drop => [drop.id, drop]));
+      dropMeshes.forEach(group => {
+        let x = 0, y = 0, z = 0, count = 0;
+        group.userData.drops.forEach(drop => {
+          const moved = current.get(drop.id);
+          if (!moved) return;
+          drop.x = moved.x; drop.y = moved.y; drop.z = moved.z;
+          x += moved.x; y += moved.y; z += moved.z; count++;
+        });
+        if (count) group.position.set(x / count, y / count, z / count);
+      });
+      dropMotionRevision = motionRevision;
+      return;
+    }
     const previousCreatedAt = new Map(Array.from(dropMeshes.entries(),
       ([key, group]) => [key, group.userData.createdAt]));
     dropGroup.clear();
@@ -938,6 +967,8 @@
       dropMeshes.set(cluster.key, group);
       dropGroup.add(group);
     });
+    dropRenderRevision = revision;
+    dropMotionRevision = motionRevision;
   }
 
   const ground = new THREE.Mesh(
@@ -2245,6 +2276,23 @@
       button: flashlightOn ? "Apagar (L)" : "Encender (L)", action: toggleFlashlight
     });
 
+    if ((counts[39] || 0) > 0) {
+      const freshness = window.voxelMeatFreshness();
+      entries.push({
+        key: "fresh-meat", name: `Carne fresca · ${freshness}%`, icon: "🥩", count: counts[39],
+        slots: Math.max(1, Math.ceil(counts[39] / 16)), dropCode: 39, dropAmount: 1, transferCode: 39,
+        button: state.hunger >= 100 ? "Completo" : "Comer", disabled: state.hunger >= 100,
+        action: () => {
+          const result = window.voxelEatFreshMeat();
+          if (!result) return;
+          state = JSON.parse(window.voxelTick(0, 0, yaw));
+          updateSurvivalHud();
+          renderInventory();
+          toast(result === 2 ? "La carne estaba pasada · te encuentras mal" : "Carne fresca consumida");
+        }
+      });
+    }
+
     [
       { code: 7, name: "Hierro", count: resources[0], icon: "◆" },
       { code: 8, name: "Cobre", count: resources[1], icon: "◆" },
@@ -2509,7 +2557,7 @@
     }
 
     [
-      { key: "ration", name: "Ración", icon: "▣", count: counts[21], kind: 1, stat: state.hunger, label: "Comer", dropCode: 21, transferCode: 21 },
+      { key: "ration", name: "Comida industrial (no caduca)", icon: "▣", count: counts[21], kind: 1, stat: state.hunger, label: "Comer", dropCode: 21, transferCode: 21 },
       { key: "water", name: "Agua", icon: "◉", count: counts[22], kind: 2, stat: state.thirst, label: "Beber", dropCode: 22, transferCode: 22 }
     ].filter(item => item.count > 0).forEach(item => entries.push({
       key: item.key, name: item.name, icon: item.icon, count: item.count,
@@ -2552,6 +2600,7 @@
   }
 
   function renderInventory() {
+    lastRenderedFoodRevision = window.voxelFoodRevision();
     const counts = JSON.parse(window.voxelInventory());
     const resources = JSON.parse(window.voxelResources());
     const resourceList = document.querySelector("#resource-list");
@@ -3092,11 +3141,14 @@
     const isGun = Boolean(weaponSettings[selectedWeapon]);
     aiming = Boolean(active && isGun);
     const stats = isGun ? getWeaponEffectiveStats(selectedWeapon) : null;
+    const optic = aiming ? getEquippedAttachments(selectedWeapon).find(att => att.slot === "optic") : null;
     camera.fov = aiming && stats ? stats.fov : 72;
     camera.updateProjectionMatrix();
     viewModel.position.set(aiming ? 0 : 0.36, aiming ? -0.105 : -0.32, aiming ? -0.34 : -0.58);
     if (sniperScopeOverlay) {
-      sniperScopeOverlay.classList.toggle("hidden", !(aiming && stats && stats.hasSniperScope));
+      sniperScopeOverlay.classList.toggle("hidden", !(aiming && optic));
+      sniperScopeOverlay.querySelector(".scope-reticle").dataset.type = optic?.id || "";
+      document.querySelector(".crosshair").style.display = aiming && optic ? "none" : "";
     }
   }
 
@@ -4973,6 +5025,7 @@
   let previous = performance.now();
   let fpsSampleStart = previous;
   let fpsFrames = 0;
+  let lastRenderedFoodRevision = -1;
 
   function frame(now) {
     const dt = Math.min((now - previous) / 1000, 0.05);
@@ -5064,6 +5117,8 @@
         })()
       : mask;
     state = JSON.parse(window.voxelTick(dt, effectiveMask, yaw));
+    if (!inventoryPanel.classList.contains("hidden") &&
+        window.voxelFoodRevision() !== lastRenderedFoodRevision) renderInventory();
 
     updateMobs(dt);
     updateVehicleWorldPositions();
@@ -5283,6 +5338,7 @@
     const items = [];
     if (Math.random() < 0.72) items.push({ name: "Bidón de gasolina", icon: "⛽", slots: 1, transferCode: 27, transferAmount: 1, amountLabel: "×1" });
     if (Math.random() < 0.65) items.push({ name: "Comida enlatada", icon: "🥫", slots: 1, cannedCondition: 35 + Math.floor(Math.random() * 60), amountLabel: "Lata" });
+    if (Math.random() < 0.12) items.push({ name: "Comida industrial", icon: "▣", slots: 1, transferCode: 21, transferAmount: 1, amountLabel: "Ración" });
     if (Math.random() < 0.55) items.push({ name: "Botiquín", icon: "✚", slots: 1, transferCode: 20, transferAmount: 1, amountLabel: "×1" });
     chestInventories.set(key, items);
   }
