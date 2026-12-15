@@ -1292,6 +1292,7 @@
   const chestPanel = document.querySelector("#chest-panel");
   const skillsPanel = document.querySelector("#skills-panel");
   const sniperScopeOverlay = document.querySelector("#sniper-scope-overlay");
+  if (sniperScopeOverlay) sniperScopeOverlay.hidden = true;
   const inviteCodeInput = document.querySelector("#invite-code");
   const signalingUrlInput = document.querySelector("#signaling-url");
   const lanMode = new URLSearchParams(location.search).get("lan") === "1";
@@ -3287,9 +3288,10 @@
     camera.updateProjectionMatrix();
     viewModel.position.set(aiming ? 0 : 0.36, aiming ? -0.105 : -0.32, aiming ? -0.34 : -0.58);
     if (sniperScopeOverlay) {
-      sniperScopeOverlay.classList.toggle("hidden", !(aiming && optic));
+      const showOpticReticle = Boolean(aiming && isGun && optic);
+      sniperScopeOverlay.hidden = !showOpticReticle;
       sniperScopeOverlay.querySelector(".scope-reticle").dataset.type = optic?.id || "";
-      sniperScopeOverlay.setAttribute("aria-hidden", String(!(aiming && optic)));
+      sniperScopeOverlay.setAttribute("aria-hidden", String(!showOpticReticle));
     }
   }
 

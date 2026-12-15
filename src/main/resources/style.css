@@ -307,7 +307,7 @@ body {
   inset: 0;
   pointer-events: none;
   z-index: 1;
-  display: grid;
+  display: none;
   place-items: center;
   background: radial-gradient(circle at center, transparent 0 42%, #080c0980 43% 46%, transparent 47% 54%, #05080766 56% 100%);
 }
@@ -347,8 +347,13 @@ body {
 .scope-reticle[data-type="sniper_scope"] i { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; border: 1px solid currentColor; border-radius: 50%; transform: translate(-50%, -50%); }
 }
 
-#sniper-scope-overlay.hidden {
-  display: none;
+#sniper-scope-overlay:not([hidden]) {
+  display: grid;
+}
+
+#sniper-scope-overlay[hidden],
+.crosshair {
+  display: none !important;
 }
 
 /* Bottom-left hotbar cluster */
