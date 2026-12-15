@@ -1678,7 +1678,7 @@
     }
   }
 
-  function updateVehicleWorldPositions() {
+  function updateVehicleWorldPositions(dt = 0) {
     let closest = null;
     let closestDist = 4.6;
     vehicles.forEach(v => {
@@ -1694,16 +1694,23 @@
         v.mesh.visible = false;
       } else {
         v.mesh.visible = true;
-        const isMoto = vehicleCatalog[v.kind]?.category === "moto";
-        const halfW = isMoto ? 0.35 : 0.90;
-        const halfD = isMoto ? 0.85 : 1.50;
-        if (window.voxelGroundMaxInBox) {
-          v.y = window.voxelGroundMaxInBox(v.x, v.z, halfW, halfD, v.y + 2.5) + 0.02;
-        } else if (window.voxelGroundAt) {
-          v.y = window.voxelGroundAt(v.x, v.z, v.y + 1.5) + 0.02;
+        if (Number.isFinite(v.targetX) && dt > 0) {
+          const blend = 1 - Math.exp(-dt * 14);
+          v.x += (v.targetX - v.x) * blend;
+          v.y += (v.targetY - v.y) * blend;
+          v.z += (v.targetZ - v.z) * blend;
+          const yawDelta = Math.atan2(Math.sin(v.targetYaw - v.yaw), Math.cos(v.targetYaw - v.yaw));
+          v.yaw += yawDelta * blend;
+          if (Math.abs(v.targetX - v.x) + Math.abs(v.targetY - v.y) + Math.abs(v.targetZ - v.z) < 0.01 && Math.abs(yawDelta) < 0.002) {
+            v.x = v.targetX;
+            v.y = v.targetY;
+            v.z = v.targetZ;
+            v.yaw = v.targetYaw;
+            v.targetX = v.targetY = v.targetZ = undefined;
+          }
+          v.mesh.position.set(v.x, v.y, v.z);
+          v.mesh.rotation.y = v.yaw;
         }
-        v.mesh.position.set(v.x, v.y, v.z);
-        v.mesh.rotation.y = v.yaw;
         const d = Math.hypot(v.x - state.x, v.z - state.z);
         if (d < closestDist && Math.abs(v.y - (state.y - 1.65)) < 3.0) {
           closestDist = d;
@@ -1778,19 +1785,29 @@
       v = {
         id: data.id, kind: data.kind,
         x: data.x, y: data.y, z: data.z, yaw: data.yaw || 0,
+        targetX: undefined, targetY: undefined, targetZ: undefined, targetYaw: data.yaw || 0,
         fuel: data.fuel ?? 70, battery: data.battery ?? 70,
         trunkCapacity: data.trunkCapacity || rollVehicleTrunkCapacity(data.kind),
         trunkItems: [], driverId: data.driverId || null
       };
       vehicles.set(v.id, v);
       v.mesh = createVehicleMesh(v);
+      v.mesh.position.set(v.x, v.y, v.z);
+      v.mesh.rotation.y = v.yaw;
       vehicleWorldGroup.add(v.mesh);
     } else if (v.id !== activeVehicleId) {
-      v.x = data.x; v.y = data.y; v.z = data.z; v.yaw = data.yaw || 0;
+      v.targetX = data.x; v.targetY = data.y; v.targetZ = data.z; v.targetYaw = data.yaw || 0;
       if (typeof data.fuel === "number") v.fuel = data.fuel;
       if (typeof data.battery === "number") v.battery = data.battery;
-      v.driverId = data.driverId || null;
     }
+    const previousDriverId = v.driverId;
+    v.driverId = data.driverId || null;
+    [previousDriverId, v.driverId].filter(Boolean).forEach(playerId => {
+      const avatar = remotePlayers.get(playerId);
+      if (!avatar) return;
+      const isDriving = Array.from(vehicles.values()).some(vehicle => vehicle.driverId === playerId);
+      avatar.visible = Boolean(avatar.userData.alive) && !isDriving;
+    });
   }
 
   function toast(message) {
@@ -3443,7 +3460,8 @@
         avatar.userData.targetPosition = target;
         avatar.userData.targetYaw = packet.yaw;
         if (avatar.userData.heldMarker) avatar.userData.heldMarker.visible = Boolean(packet.held);
-        avatar.visible = packet.health !== 0;
+        avatar.userData.alive = packet.health !== 0;
+        avatar.visible = avatar.userData.alive && !Array.from(vehicles.values()).some(vehicle => vehicle.driverId === playerId);
       } else if (packet.type === "vehicle" && packet.vehicle) {
         applyRemoteVehicle(packet.vehicle);
       } else if (packet.type === "vehicle-hit" && Number.isInteger(packet.damage) &&
@@ -5264,7 +5282,7 @@
         window.voxelFoodRevision() !== lastRenderedFoodRevision) renderInventory();
 
     updateMobs(dt);
-    updateVehicleWorldPositions();
+    updateVehicleWorldPositions(dt);
     renderWorld();
     renderDrops();
     renderFallingBlocks();
