@@ -24,7 +24,11 @@
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   document.querySelector("#world").appendChild(renderer.domElement);
 
-  scene.add(new THREE.HemisphereLight(0xe5f4ff, 0x49513a, 2.0));
+  const hemisphere = new THREE.HemisphereLight(0xe5f4ff, 0x49513a, 2.0);
+  scene.add(hemisphere);
+  const daySky = new THREE.Color(0x9cc8d2);
+  const nightSky = new THREE.Color(0x101a32);
+  let isNightTime = false;
   const sun = new THREE.DirectionalLight(0xffefcf, 2.25);
   sun.position.set(-14, 32, 16);
   scene.add(sun);
@@ -63,7 +67,7 @@
     7: "iron", 8: "copper", 9: "coal", 10: "craftingTable",
     11: "planks", 12: "cobblestone", 13: "brick", 14: "glass", 15: "gravel", 16: "crystal",
     17: "tin", 18: "lead", 19: "uranium", 24: "torch", 25: "lantern",
-    32: "door", 33: "openDoor", 34: "forge", 35: "chest", 36: "crop", 37: "fruitBush"
+    32: "door", 33: "openDoor", 34: "forge", 35: "chest", 36: "crop", 37: "fruitBush", 38: "grave"
   };
 
   const textureColors = {
@@ -93,7 +97,8 @@
     forge: [[94, 98, 96], [114, 118, 114], [68, 72, 70]],
     chest: [[164, 116, 62], [182, 134, 74], [126, 86, 44]],
     crop: [[86, 148, 62], [112, 176, 76], [64, 114, 46]],
-    fruitBush: [[72, 132, 58], [204, 68, 58], [54, 98, 44]]
+    fruitBush: [[72, 132, 58], [204, 68, 58], [54, 98, 44]],
+    grave: [[80, 82, 78], [102, 102, 96], [56, 58, 56]]
   };
 
   // Smooth bilinear 2D value noise (zero harsh 1px static grain)
@@ -168,6 +173,14 @@
       }
     }
     ctx.putImageData(img, 0, 0);
+    if (name === "grave") {
+      ctx.fillStyle = "#292b2a";
+      ctx.fillRect(112, 52, 32, 152);
+      ctx.fillRect(72, 92, 112, 28);
+      ctx.strokeStyle = "rgba(220,220,205,.24)";
+      ctx.lineWidth = 5;
+      ctx.strokeRect(12, 12, size - 24, size - 24);
+    }
 
     let rngState = seed >>> 0;
     const rnd = () => {
@@ -540,6 +553,7 @@
 
   function createMobMesh(kind) {
     const g = new THREE.Group();
+    g.userData.limbs = [];
     const eyeWhite = new THREE.MeshBasicMaterial({ color: 0xf4f7f2 });
     const eyeDark = new THREE.MeshBasicMaterial({ color: 0x161918 });
     const zombieEye = new THREE.MeshBasicMaterial({ color: 0xd94438 });
@@ -553,10 +567,10 @@
       addBoxPart(g, 0.08, 0.06, 0.03, 0.10, 1.36, -0.215, zombieEye);
       addBoxPart(g, 0.16, 0.06, 0.03, 0, 1.22, -0.215, eyeDark);
       addBoxPart(g, 0.52, 0.72, 0.30, 0, 0.75, 0, shirt);
-      addBoxPart(g, 0.20, 0.60, 0.20, -0.36, 0.85, -0.22, skin, -1.1, 0, 0);
-      addBoxPart(g, 0.20, 0.60, 0.20, 0.36, 0.85, -0.22, skin, -1.1, 0, 0);
-      addBoxPart(g, 0.22, 0.55, 0.24, -0.14, 0.28, 0, pants);
-      addBoxPart(g, 0.22, 0.55, 0.24, 0.14, 0.28, 0, pants);
+      g.userData.limbs.push(addBoxPart(g, 0.20, 0.60, 0.20, -0.36, 0.85, -0.22, skin, -1.1));
+      g.userData.limbs.push(addBoxPart(g, 0.20, 0.60, 0.20, 0.36, 0.85, -0.22, skin, -1.1));
+      g.userData.limbs.push(addBoxPart(g, 0.22, 0.55, 0.24, -0.14, 0.28, 0, pants));
+      g.userData.limbs.push(addBoxPart(g, 0.22, 0.55, 0.24, 0.14, 0.28, 0, pants));
     } else if (kind === "deer") {
       const fur = new THREE.MeshStandardMaterial({ map: mobTextures.deer, roughness: 0.82 });
       addBoxPart(g, 0.46, 0.44, 0.92, 0, 0.68, 0, fur);
@@ -568,7 +582,7 @@
       addBoxPart(g, 0.06, 0.12, 0.04, -0.12, 1.24, -0.40, fur);
       addBoxPart(g, 0.06, 0.12, 0.04, 0.12, 1.24, -0.40, fur);
       [[-0.16, -0.32], [0.16, -0.32], [-0.16, 0.32], [0.16, 0.32]].forEach(([lx, lz]) => {
-        addBoxPart(g, 0.12, 0.48, 0.12, lx, 0.24, lz, fur);
+        g.userData.limbs.push(addBoxPart(g, 0.12, 0.48, 0.12, lx, 0.24, lz, fur));
       });
     } else {
       const fur = new THREE.MeshStandardMaterial({ map: mobTextures.boar, roughness: 0.84 });
@@ -581,15 +595,16 @@
       addBoxPart(g, 0.04, 0.08, 0.04, -0.10, 0.40, -0.61, eyeWhite);
       addBoxPart(g, 0.04, 0.08, 0.04, 0.10, 0.40, -0.61, eyeWhite);
       [[-0.18, -0.24], [0.18, -0.24], [-0.18, 0.24], [0.18, 0.24]].forEach(([lx, lz]) => {
-        addBoxPart(g, 0.12, 0.26, 0.12, lx, 0.13, lz, fur);
+        g.userData.limbs.push(addBoxPart(g, 0.12, 0.26, 0.12, lx, 0.13, lz, fur));
       });
     }
     return g;
   }
 
-  function spawnMobs(count = 14) {
+  function spawnMobs(count = isNightTime ? 22 : 14) {
     while (mobs.length < count) {
-      const isZombie = mobs.filter(m => m.kind === "zombie").length < 8 && Math.random() < 0.58;
+      const zombieCount = mobs.reduce((total, mob) => total + (mob.kind === "zombie"), 0);
+      const isZombie = zombieCount < (isNightTime ? 16 : 8) && Math.random() < (isNightTime ? 0.82 : 0.58);
       const kind = isZombie ? "zombie" : (Math.random() < 0.5 ? "deer" : "boar");
       const angle = Math.random() * Math.PI * 2;
       const dist = (isZombie ? 16 : 10) + Math.random() * 34;
@@ -602,7 +617,7 @@
       mobs.push({
         kind, x: mx, y: my, z: mz, yaw: Math.random() * Math.PI * 2,
         hp: isZombie ? 75 : 40, wanderTimer: 1 + Math.random() * 3,
-        attackCooldown: 0, fleeTimer: 0, mesh
+        attackCooldown: 0, fleeTimer: 0, walkPhase: Math.random() * Math.PI * 2, mesh
       });
     }
   }
@@ -624,7 +639,7 @@
         toast("Animal cazado · +1 Carne/Lata fresca");
       }
       if (!inventoryPanel.classList.contains("hidden")) renderInventory();
-      spawnMobs(14);
+      spawnMobs();
     }
   }
 
@@ -643,12 +658,13 @@
       m.fleeTimer = Math.max(0, m.fleeTimer - dt);
       m.turnCooldown = Math.max(0, (m.turnCooldown || 0) - dt);
       let speed = 1.6;
-      if (m.kind === "zombie" && dist < 24 && state.health > 0) {
+      const chaseRange = isNightTime ? 38 : 24;
+      if (m.kind === "zombie" && dist < chaseRange && state.health > 0) {
         if (m.turnCooldown <= 0) m.yaw = Math.atan2(-dx, -dz);
-        speed = 2.9;
+        speed = isNightTime ? 4.1 : 2.9;
         if (dist <= 1.05 && m.attackCooldown <= 0 && !activeVehicleId) {
-          m.attackCooldown = 1.25;
-          if (window.voxelTakeMobDamage) window.voxelTakeMobDamage(10);
+          m.attackCooldown = isNightTime ? 0.78 : 1.25;
+          if (window.voxelTakeMobDamage) window.voxelTakeMobDamage(isNightTime ? 16 : 10);
           playSound("warning");
           toast("¡Un zombie te ha golpeado!");
         }
@@ -674,8 +690,14 @@
       }
       m.mesh.position.set(m.x, m.y, m.z);
       m.mesh.rotation.y = m.yaw;
+      m.walkPhase += dt * (dist < chaseRange && m.kind === "zombie" ? 13 : 7);
+      m.mesh.userData.limbs?.forEach((limb, index) => {
+        const limbPhase = m.walkPhase + ((index % 2) ? Math.PI : 0);
+        limb.rotation.x = Math.sin(limbPhase) * (dist > 2 ? 0.62 : 0.08);
+      });
     }
-    if (mobs.length < 14) spawnMobs(14);
+    const targetCount = isNightTime ? 22 : 14;
+    if (mobs.length < targetCount) spawnMobs(targetCount);
   }
 
   const fallingMeshes = new Map();
@@ -795,6 +817,9 @@
         } else if (type === "25") {
           transform.position.set(block.x + 0.5, block.y + 0.5, block.z + 0.5);
           transform.scale.set(0.56, 0.72, 0.56);
+        } else if (type === "38") {
+          transform.position.set(block.x + 0.5, block.y + 0.48, block.z + 0.5);
+          transform.scale.set(0.72, 0.96, 0.24);
         } else if (type === "32") {
           transform.position.set(block.x + 0.5, block.y + 0.96, block.z + 0.5);
           transform.scale.set(0.94, 1.92, 0.24);
@@ -946,6 +971,7 @@
       group.add(mesh, overlay);
       return { mesh, overlay, base, overlayBase, regions: spec.regions };
     });
+    group.userData.limbs = group.userData.skinParts.slice(2).map(part => [part.mesh, part.overlay]);
     // Remote player held item indicator on right arm
     const heldMarker = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.42), firearmMaterials.receiver);
     heldMarker.position.set(0.4, 0.78, -0.25);
@@ -1142,6 +1168,9 @@
   let pendingBreakTimer = null;
   let miningStartedAt = 0;
   let miningTarget = null;
+  let miningMouseHeld = false;
+  let touchMiningActive = false;
+  let lastMeleeAt = 0;
   let handSwing = 0;
   let recoilKick = 0;
 
@@ -4097,6 +4126,9 @@
   }
 
   function meleeAttack() {
+    const now = performance.now();
+    if (now - lastMeleeAt < 360) return;
+    lastMeleeAt = now;
     handSwing = 1.0;
     const isKnife = selectedWeapon === "tool" && selectedPickaxeRecipe === 47;
     const isSword = selectedWeapon === "tool" && [2, 19, 20].includes(selectedPickaxeRecipe);
@@ -4403,6 +4435,10 @@
       return;
     }
     if (event.button === 0) {
+      if (selectedWeapon === "tool" && [2, 19, 20, 47].includes(selectedPickaxeRecipe)) {
+        meleeAttack();
+        return;
+      }
       if (selectedWeapon === "canned" && selectedCannedIndex >= 0) {
         eatCannedFoodAt(selectedCannedIndex);
         return;
@@ -4412,6 +4448,7 @@
       raycaster.setFromCamera(center, camera);
       const hit = raycaster.intersectObjects(blockGroup.children, false)[0];
       if (!hit || hit.distance > 6) return;
+      if (!miningMouseHeld && !touchMiningActive) return;
       const block = hit.object.userData.blocks[hit.instanceId];
       miningTarget = { x: block.x, y: block.y, z: block.z, t: block.t };
       miningStartedAt = performance.now();
@@ -4423,6 +4460,9 @@
         miningTarget = null;
         miningOverlay.visible = false;
         applyBlockEdit(true, target);
+        if (miningMouseHeld || touchMiningActive) {
+          setTimeout(() => { if (miningMouseHeld || touchMiningActive) editBlock({ button: 0 }); }, 35);
+        }
       }, 450);
     }
   }
@@ -4682,6 +4722,7 @@
       return;
     }
     if (event.button !== 0) return;
+    miningMouseHeld = true;
     if (isGun) {
       firing = weaponSettings[selectedWeapon].automatic;
       shootWeapon(performance.now());
@@ -4690,7 +4731,14 @@
     }
   });
   document.addEventListener("mouseup", event => {
-    if (event.button === 0) firing = false;
+    if (event.button === 0) {
+      firing = false;
+      miningMouseHeld = false;
+      if (pendingBreakTimer) clearTimeout(pendingBreakTimer);
+      pendingBreakTimer = null;
+      miningTarget = null;
+      miningOverlay.visible = false;
+    }
     if (event.button === 2) setAiming(false);
   });
   document.addEventListener("contextmenu", event => event.preventDefault());
@@ -4772,7 +4820,6 @@
     movePad.addEventListener("pointerup", resetTouchMovement);
     movePad.addEventListener("pointercancel", resetTouchMovement);
 
-    let touchMiningInterval = null;
     document.querySelectorAll("[data-touch]").forEach(button => {
       const action = button.dataset.touch;
       button.addEventListener("pointerdown", event => {
@@ -4786,8 +4833,8 @@
           firing = weaponSettings[selectedWeapon].automatic;
           shootWeapon(performance.now());
         } else if (action === "break" && !weaponSettings[selectedWeapon]) {
+          touchMiningActive = true;
           editBlock({ button: 0 });
-          touchMiningInterval = setInterval(() => { if (!pendingBreakTimer) editBlock({ button: 0 }); }, 460);
         } else if (action === "place" && selectedWeapon === "block") applyBlockEdit(false);
         else if (action === "reload") reloadWeapon();
         else if (action === "melee") meleeAttack();
@@ -4797,7 +4844,13 @@
         if (action === "jump") keys.delete("jump");
         if (action === "fire") firing = false;
         if (action === "aim") setAiming(false);
-        if (action === "break") { clearInterval(touchMiningInterval); touchMiningInterval = null; }
+        if (action === "break") {
+          touchMiningActive = false;
+          if (pendingBreakTimer) clearTimeout(pendingBreakTimer);
+          pendingBreakTimer = null;
+          miningTarget = null;
+          miningOverlay.visible = false;
+        }
       };
       button.addEventListener("pointerup", release);
       button.addEventListener("pointercancel", release);
@@ -4913,6 +4966,17 @@
       fpsSampleStart = now;
     }
 
+    const dayPhase = (now / 1000 / 480) % 1;
+    const daylight = 0.08 + 0.92 * (0.5 + 0.5 * Math.cos(dayPhase * Math.PI * 2));
+    isNightTime = dayPhase >= 0.25 && dayPhase < 0.75;
+    scene.background.copy(daySky).lerp(nightSky, 1 - daylight);
+    scene.fog.color.copy(scene.background);
+    sun.position.set(Math.cos(dayPhase * Math.PI * 2) * 28, Math.sin(dayPhase * Math.PI * 2) * 32, 16);
+    sun.intensity = 0.08 + daylight * 2.17;
+    hemisphere.intensity = 0.55 + daylight * 1.45;
+    const dayLabel = document.querySelector("#day-phase");
+    if (dayLabel) dayLabel.textContent = isNightTime ? "☾ Noche" : "☀ Día";
+
     if (miningTarget && pendingBreakTimer) {
       const progress = Math.min(1, (now - miningStartedAt) / 450);
       miningOverlay.scale.setScalar(1 + progress * 0.06);
@@ -4958,7 +5022,14 @@
 
     remotePlayers.forEach(avatar => {
       if (!avatar.visible || !avatar.userData.targetPosition) return;
+      const oldX = avatar.position.x, oldZ = avatar.position.z;
       avatar.position.lerp(avatar.userData.targetPosition, Math.min(1, dt * 12));
+      const walking = Math.hypot(avatar.position.x - oldX, avatar.position.z - oldZ) > 0.0005;
+      const gait = now * 0.012;
+      avatar.userData.limbs?.forEach((pair, index) => {
+        const swing = walking ? Math.sin(gait + (index % 2 ? Math.PI : 0)) * 0.55 : 0;
+        pair.forEach(limb => { limb.rotation.x = swing; });
+      });
       const targetYaw = avatar.userData.targetYaw || 0;
       const yawDelta = Math.atan2(Math.sin(targetYaw - avatar.rotation.y), Math.cos(targetYaw - avatar.rotation.y));
       avatar.rotation.y += yawDelta * Math.min(1, dt * 12);
@@ -5016,6 +5087,13 @@
       deathScreenShown = true;
       firing = false;
       keys.clear();
+      const grave = JSON.parse(window.voxelCreateGrave());
+      if (grave) {
+        worldSignature = -1;
+        renderWorld();
+        send({ type: "edit", x: grave.x, y: grave.y, z: grave.z, place: true, blockType: 38 });
+        toast("Tus objetos están en la tumba. Rómpela para recuperarlos.");
+      }
       if (activeVehicleId) toggleVehicleDrive(true);
       document.exitPointerLock();
       deathPanel.classList.remove("hidden");
@@ -5386,7 +5464,7 @@
     });
     state = JSON.parse(window.voxelTick(0, 0, yaw));
     spawnInitialVehicles();
-    spawnMobs(14);
+      spawnMobs();
     renderWorld();
     renderBindings();
     quickbarItemKeys = quickbarItemKeys.map(key => key === "tool-47" ? "" : key);

@@ -841,6 +841,9 @@
   let pendingBreakTimer = null;
   let miningStartedAt = 0;
   let miningTarget = null;
+  let miningMouseHeld = false;
+  let touchMiningActive = false;
+  let lastMeleeAt = 0;
   let inventoryOrder = [];
   try {
     inventoryOrder = JSON.parse(localStorage.getItem("voxel-inventory-order") || "[]")
@@ -2551,6 +2554,9 @@
   }
 
   function meleeAttack() {
+    const now = performance.now();
+    if (now - lastMeleeAt < 360) return;
+    lastMeleeAt = now;
     const target = Array.from(remotePlayers.entries()).find(([, avatar]) => {
       if (!avatar.visible) return false;
       const dx = avatar.position.x - state.x;
@@ -2733,6 +2739,10 @@
   }
 
   function editBlock(event) {
+    if (event.button === 0 && selectedWeapon !== "block") {
+      meleeAttack();
+      return;
+    }
     if (event.button === 2) {
       raycaster.setFromCamera(center, camera);
       const tableHit = raycaster.intersectObjects(blockGroup.children, false)[0];
@@ -2760,6 +2770,11 @@
         miningTarget = null;
         miningOverlay.visible = false;
         applyBlockEdit(true, target);
+        if (miningMouseHeld || touchMiningActive) {
+          setTimeout(() => {
+            if ((miningMouseHeld || touchMiningActive) && !pendingBreakTimer) editBlock({ button: 0 });
+          }, 35);
+        }
       }, 500);
       return;
     }
@@ -3000,6 +3015,7 @@
       return;
     }
     if (event.button !== 0) return;
+    miningMouseHeld = true;
     if (selectedWeapon === "block") {
       editBlock(event);
     } else {
@@ -3008,7 +3024,14 @@
     }
   });
   document.addEventListener("mouseup", event => {
-    if (event.button === 0) firing = false;
+    if (event.button === 0) {
+      firing = false;
+      miningMouseHeld = false;
+      clearTimeout(pendingBreakTimer);
+      pendingBreakTimer = null;
+      miningTarget = null;
+      miningOverlay.visible = false;
+    }
     if (event.button === 2) setAiming(false);
   });
   document.addEventListener("contextmenu", event => event.preventDefault());
@@ -3110,10 +3133,8 @@
             shootWeapon(performance.now());
           }
         } else if (action === "break" && selectedWeapon === "block") {
+          touchMiningActive = true;
           editBlock({ button: 0 });
-          touchMiningInterval = setInterval(() => {
-            if (!pendingBreakTimer) editBlock({ button: 0 });
-          }, 500);
         } else if (action === "place") applyBlockEdit(false);
         else if (action === "reload") reloadWeapon();
         else if (action === "melee") meleeAttack();
@@ -3124,8 +3145,11 @@
         if (action === "fire") firing = false;
         if (action === "aim") setAiming(false);
         if (action === "break") {
-          clearInterval(touchMiningInterval);
-          touchMiningInterval = null;
+          touchMiningActive = false;
+          clearTimeout(pendingBreakTimer);
+          pendingBreakTimer = null;
+          miningTarget = null;
+          miningOverlay.visible = false;
         }
       };
       button.addEventListener("pointerup", release);

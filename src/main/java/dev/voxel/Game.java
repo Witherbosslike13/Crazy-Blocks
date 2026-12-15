@@ -52,6 +52,7 @@ public final class Game {
     private static final byte CHEST_BLOCK = 35;
     private static final byte CROP_BLOCK = 36;
     private static final byte FRUIT_BUSH_BLOCK = 37;
+    private static final byte GRAVE_BLOCK = 38;
     private static final int VEG_SLOT = 33;
     private static final int FRUIT_SLOT = 34;
     private static final int MEDKIT_SLOT = 20;
@@ -62,6 +63,7 @@ public final class Game {
     private static final Map<String, Byte> editedBlocks = new HashMap<>();
     private static final Map<Integer, Pickup> pickups = new HashMap<>();
     private static final Map<Integer, Drop> drops = new HashMap<>();
+    private static final Map<String, GraveContents> graves = new HashMap<>();
     private static final List<FallingStack> fallingStacks = new ArrayList<>();
     private static final Set<Integer> collectedPickups = new HashSet<>();
     private static int nextFallingId = 1;
@@ -211,8 +213,6 @@ public final class Game {
 
     public static void main(String[] args) {
         initialized = true;
-        crafted[47] = true;
-        equipmentDurability[47] = 100;
         chooseSpawn(false);
         startClient();
     }
@@ -257,13 +257,13 @@ public final class Game {
                 boolean road = biome == 0 && (Math.floorMod(bx, 18) < 3 || Math.floorMod(bz, 18) < 3);
                 for (int by = 0; by <= top; by++) {
                     boolean nearSpawn = Math.abs(bx) < 8 && Math.abs(bz) < 8;
-                    boolean cave = !nearSpawn && by > 4 && by < top - 1
+                    boolean cave = biome != 0 && !nearSpawn && by > 4 && by < top - 1
                             && Math.abs(noise3(bx / 22.0, by / 13.0, bz / 22.0, 5121)) < (biome == 2 ? 0.14 : 0.10)
                             && noise3(bx / 43.0, by / 27.0, bz / 43.0, 5122) > -0.42;
                     byte material = cave ? AIR : by == top
                             ? (road ? COBBLESTONE : mountain ? STONE : (randomValue(bx, bz, 8877) > 0.94 ? GRAVEL : (beach ? SAND : GRASS)))
                             : (by >= top - 3 ? (mountain ? STONE : (beach ? SAND : DIRT)) : STONE);
-                    if (material == STONE) {
+                    if (material == STONE && biome != 0) {
                         double ore = (randomValue(bx, bz + by * 997, 9001) + 1) * 0.5;
                         if (by < worldHeight / 5 && ore > 0.9992) material = CRYSTAL;
                         else if (by < worldHeight / 3 && ore > 0.995) material = URANIUM_ORE;
@@ -724,6 +724,30 @@ public final class Game {
         }
     }
 
+    private static final class GraveContents {
+        private final int[] inventory, resources, durability, attachments, canned;
+        private final boolean[] crafted;
+        private final int cannedCount, armor, backpack;
+
+        private GraveContents(int[] inventory, int[] resources, boolean[] crafted, int[] durability,
+                int[] attachments, int[] canned, int cannedCount, int armor, int backpack) {
+            this.inventory = inventory.clone(); this.resources = resources.clone();
+            this.crafted = crafted.clone(); this.durability = durability.clone();
+            this.attachments = attachments.clone(); this.canned = canned.clone();
+            this.cannedCount = cannedCount; this.armor = armor; this.backpack = backpack;
+        }
+
+        private void restore() {
+            System.arraycopy(inventory, 0, Game.inventory, 0, inventory.length);
+            System.arraycopy(resources, 0, Game.resources, 0, resources.length);
+            System.arraycopy(crafted, 0, Game.crafted, 0, crafted.length);
+            System.arraycopy(durability, 0, equipmentDurability, 0, durability.length);
+            System.arraycopy(attachments, 0, attachmentCounts, 0, attachments.length);
+            System.arraycopy(canned, 0, cannedConditions, 0, canned.length);
+            Game.cannedCount = cannedCount; selectedArmor = armor; selectedBackpack = backpack;
+        }
+    }
+
     private static final class Drop {
         private final int id;
         private final double x;
@@ -1078,6 +1102,14 @@ public final class Game {
             int requiredPickaxe = requiredPickaxeLevel(type);
             if (requiredPickaxe > pickaxeLevel()) return false;
             setBlock(bx, by, bz, AIR, false);
+            if (type == GRAVE_BLOCK) {
+                GraveContents grave = graves.remove(blockKey(bx, by, bz));
+                if (grave != null) grave.restore();
+                editedBlocks.put(blockKey(bx, by, bz), AIR);
+                chunkRevision++;
+                recordEdit(bx, by, bz, false, type);
+                return true;
+            }
             xpPoints += 10;
             if (type == CROP_BLOCK) {
                 createDrop(bx, by, bz, VEG_SLOT, 2 + (skillLevels[3] > 0 ? 1 : 0));
@@ -1216,6 +1248,42 @@ public final class Game {
     @JSExport
     public static boolean voxelCanMine(int block) {
         return creativeMode || requiredPickaxeLevel(block) <= pickaxeLevel();
+    }
+
+    @JSExport
+    public static String voxelCreateGrave() {
+        int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+        for (int ring = 0; ring <= 3; ring++) {
+            for (int ox = -ring; ox <= ring; ox++) for (int oz = -ring; oz <= ring; oz++) {
+                if (Math.max(Math.abs(ox), Math.abs(oz)) != ring) continue;
+                int gx = bx + ox, gz = bz + oz;
+                int gy = groundAt(gx, gz, worldHeight - 1);
+                if (gy < 0 || gy >= worldHeight || getBlock(gx, gy, gz) != AIR) continue;
+                boolean hasItems = false;
+                for (int value : inventory) if (value != 0) { hasItems = true; break; }
+                if (!hasItems) for (int value : resources) if (value != 0) { hasItems = true; break; }
+                if (!hasItems) for (boolean value : crafted) if (value) { hasItems = true; break; }
+                if (!hasItems) return "null";
+                graves.put(blockKey(gx, gy, gz), new GraveContents(inventory, resources, crafted,
+                        equipmentDurability, attachmentCounts, cannedConditions, cannedCount,
+                        selectedArmor, selectedBackpack));
+                java.util.Arrays.fill(inventory, 0);
+                java.util.Arrays.fill(resources, 0);
+                java.util.Arrays.fill(crafted, false);
+                java.util.Arrays.fill(equipmentDurability, 0);
+                java.util.Arrays.fill(attachmentCounts, 0);
+                java.util.Arrays.fill(cannedConditions, 0);
+                cannedCount = 0;
+                selectedArmor = 0;
+                selectedBackpack = 0;
+                selectedPickaxe = 0;
+                editedBlocks.put(blockKey(gx, gy, gz), GRAVE_BLOCK);
+                setBlock(gx, gy, gz, GRAVE_BLOCK, false);
+                chunkRevision++;
+                return "{\"x\":" + gx + ",\"y\":" + gy + ",\"z\":" + gz + "}";
+            }
+        }
+        return "null";
     }
 
     @JSExport
