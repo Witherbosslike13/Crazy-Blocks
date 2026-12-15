@@ -1920,6 +1920,7 @@
 
   function updateNetworkModeUi() {
     const mode = networkModeSelect.value;
+    const renderRelay = mode === "render-relay";
     const directBox = document.querySelector("#direct-p2p-box");
     const sigBox = document.querySelector("#signaling-settings");
     const inviteRow = document.querySelector("#invite-code");
@@ -1930,11 +1931,20 @@
     if (peerActions) peerActions.hidden = mode === "direct";
     document.querySelector("#multiplayer-title").textContent =
       mode === "direct" ? "Multijugador directo (Sin servidor)"
-        : mode === "relay" ? "Partida online" : "Partida P2P con Worker";
+        : mode === "relay" ? "Partida online"
+          : renderRelay ? "Partida online de prueba (WSS)" : "Partida P2P con Worker";
     document.querySelector("#multiplayer-help").textContent =
       mode === "direct" ? "Funciona en GitHub Pages sin desplegar nada: copia el código y pégalo con tu amigo."
         : mode === "relay" ? "El relay de Cloudflare retransmite la sala hasta 32 jugadores."
-          : "Conexión directa WebRTC con Worker de señalización.";
+          : renderRelay ? "Prueba el relay WSS alojado en Render. Ambos jugadores deben usar la misma URL del servicio."
+            : "Conexión directa WebRTC con Worker de señalización.";
+    document.querySelector("#signaling-url-label").textContent = renderRelay
+      ? "URL HTTPS del relay de Render:" : "URL del Worker de Cloudflare:";
+    signalingUrlInput.placeholder = renderRelay
+      ? "https://crazy-blocks-relay.onrender.com" : "https://tu-worker.tu-cuenta.workers.dev";
+    document.querySelector("#signaling-help").textContent = renderRelay
+      ? "Guarda la URL HTTPS del servicio Render. El juego usará WSS automáticamente; comparte el código de sala con tu compañero."
+      : "Configura la URL del Worker una vez en cada navegador. El código expira a los 10 minutos; el relay retransmite la partida.";
   }
 
   async function encodeDirectDescription(description) {
@@ -3645,6 +3655,22 @@
     return url.origin;
   }
 
+  function getRenderRelayUrl() {
+    const value = signalingUrlInput.value.trim();
+    if (!value) throw new Error("Introduce la URL del servicio Render");
+    const url = new URL(value);
+    const localHost = ["localhost", "127.0.0.1"].includes(url.hostname);
+    const secure = url.protocol === "https:" || url.protocol === "wss:";
+    const local = localHost && (url.protocol === "http:" || url.protocol === "ws:");
+    if (!secure && !local) throw new Error("El relay público debe usar HTTPS/WSS");
+    if (url.search || url.hash || (url.pathname !== "/" && url.pathname !== "/relay")) {
+      throw new Error("Introduce solo el dominio del servicio Render, sin parámetros ni rutas adicionales");
+    }
+    url.protocol = url.protocol === "https:" ? "wss:" : url.protocol === "http:" ? "ws:" : url.protocol;
+    url.pathname = "/relay";
+    return url;
+  }
+
   async function signalingRequest(path, options) {
     const response = await fetch(`${getSignalingBase()}${path}`, options);
     const body = await response.json().catch(() => ({}));
@@ -3843,6 +3869,13 @@
     return createRelayPeer(url.toString(), role);
   }
 
+  function createRenderRelayPeer(role, code) {
+    const url = getRenderRelayUrl();
+    url.searchParams.set("role", role);
+    if (code) url.searchParams.set("code", code);
+    return createRelayPeer(url.toString(), role);
+  }
+
   async function createOffer() {
     let connection = null;
     try {
@@ -3872,6 +3905,19 @@
         await connection.roomReady;
         if (peer !== connection) return;
         toast("Sala online lista (hasta 32 jugadores)");
+        return;
+      }
+      if (networkModeSelect.value === "render-relay") {
+        getRenderRelayUrl();
+        connection = createRenderRelayPeer("host");
+        activeInviteCode = null;
+        inviteCodeInput.value = "";
+        connected(connection);
+        const roomCode = await connection.roomReady;
+        if (peer !== connection) return;
+        activeInviteCode = roomCode;
+        inviteCodeInput.value = roomCode;
+        toast("Sala WSS de prueba lista: comparte el código");
         return;
       }
       getSignalingBase();
@@ -3927,6 +3973,16 @@
         inviteCodeInput.value = code;
         connected(connection);
         toast("Conectando a la sala online…");
+        await connection.roomReady;
+        return;
+      }
+      if (networkModeSelect.value === "render-relay") {
+        getRenderRelayUrl();
+        connection = createRenderRelayPeer("join", code);
+        activeInviteCode = code;
+        inviteCodeInput.value = code;
+        connected(connection);
+        toast("Conectando al relay WSS de prueba…");
         await connection.roomReady;
         return;
       }
@@ -4031,10 +4087,12 @@
 
   function saveSignalingUrl() {
     try {
-      const base = getSignalingBase();
+      const base = networkModeSelect.value === "render-relay"
+        ? getRenderRelayUrl().origin.replace(/^wss:/, "https:").replace(/^ws:/, "http:")
+        : getSignalingBase();
       localStorage.setItem("voxel-signaling-url", base);
       signalingUrlInput.value = base;
-      toast("URL del Worker guardada");
+      toast(networkModeSelect.value === "render-relay" ? "URL del relay Render guardada" : "URL del Worker guardada");
     } catch (error) {
       toast(`URL no válida: ${error.message}`);
     }

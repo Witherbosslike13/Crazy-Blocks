@@ -1,0 +1,15 @@
+{
+  "name": "crazy-blocks-render-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Relay WebSocket seguro para partidas de Crazy Blocks alojadas en Render",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

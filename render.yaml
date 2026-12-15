@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: crazy-blocks-relay-test
+    runtime: node
+    rootDir: render-relay
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: ALLOWED_ORIGINS
+        value: https://witherbosslike13.github.io
