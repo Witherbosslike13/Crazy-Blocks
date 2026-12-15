@@ -514,6 +514,7 @@
   const mobGroup = new THREE.Group();
   scene.add(mobGroup);
   const mobs = [];
+  let nextMobId = 1;
 
   function makeMobTexture(kind) {
     const size = 256;
@@ -602,8 +603,9 @@
   }
 
   function spawnMobs(count = isNightTime ? 22 : 14) {
-    while (mobs.length < count) {
-      const zombieCount = mobs.reduce((total, mob) => total + (mob.kind === "zombie"), 0);
+    const ownedMobCount = () => mobs.reduce((total, mob) => total + (mob.ownerId === localPlayerId), 0);
+    while (ownedMobCount() < count) {
+      const zombieCount = mobs.reduce((total, mob) => total + (mob.ownerId === localPlayerId && mob.kind === "zombie"), 0);
       const isZombie = zombieCount < (isNightTime ? 16 : 8) && Math.random() < (isNightTime ? 0.82 : 0.58);
       const kind = isZombie ? "zombie" : (Math.random() < 0.5 ? "deer" : "boar");
       const angle = Math.random() * Math.PI * 2;
@@ -615,6 +617,7 @@
       mesh.position.set(mx, my, mz);
       mobGroup.add(mesh);
       mobs.push({
+        id: `${localPlayerId}:${nextMobId++}`, ownerId: localPlayerId,
         kind, x: mx, y: my, z: mz, yaw: Math.random() * Math.PI * 2,
         hp: isZombie ? 75 : 40, wanderTimer: 1 + Math.random() * 3,
         attackCooldown: 0, fleeTimer: 0, walkPhase: Math.random() * Math.PI * 2, mesh
@@ -622,8 +625,12 @@
     }
   }
 
-  function damageMob(mob, dmg) {
-    const scale = state.attackMultiplier ?? 1.0;
+  function damageMob(mob, dmg, fromNetwork = false) {
+    if (mob.ownerId !== localPlayerId && !fromNetwork) {
+      send({ type: "mob-hit", mobId: mob.id, damage: Math.max(1, Math.round(dmg * (state.attackMultiplier ?? 1.0))) });
+      return;
+    }
+    const scale = fromNetwork ? 1 : (state.attackMultiplier ?? 1.0);
     mob.hp -= Math.max(1, Math.round(dmg * scale));
     if (mob.kind !== "zombie") mob.fleeTimer = 5.0;
     playSound("mine");
@@ -644,6 +651,7 @@
       }
       if (!inventoryPanel.classList.contains("hidden")) renderInventory();
       spawnMobs();
+      sendMobSnapshot();
     }
   }
 
@@ -655,6 +663,21 @@
   function updateMobs(dt) {
     for (let i = mobs.length - 1; i >= 0; i--) {
       const m = mobs[i];
+      if (m.ownerId !== localPlayerId) {
+        const blend = 1 - Math.exp(-dt * 14);
+        m.x += ((m.targetX ?? m.x) - m.x) * blend;
+        m.y += ((m.targetY ?? m.y) - m.y) * blend;
+        m.z += ((m.targetZ ?? m.z) - m.z) * blend;
+        const remoteYaw = m.targetYaw ?? m.yaw;
+        m.yaw += Math.atan2(Math.sin(remoteYaw - m.yaw), Math.cos(remoteYaw - m.yaw)) * blend;
+        m.walkPhase += dt * (m.kind === "zombie" ? 10 : 7);
+        m.mesh.position.set(m.x, m.y, m.z);
+        m.mesh.rotation.y = m.yaw;
+        m.mesh.userData.limbs?.forEach((limb, index) => {
+          limb.rotation.x = Math.sin(m.walkPhase + ((index % 2) ? Math.PI : 0)) * 0.42;
+        });
+        continue;
+      }
       const dx = state.x - m.x;
       const dz = state.z - m.z;
       const dist = Math.hypot(dx, dz);
@@ -706,7 +729,59 @@
       });
     }
     const targetCount = isNightTime ? 22 : 14;
-    if (mobs.length < targetCount) spawnMobs(targetCount);
+    if (mobs.reduce((total, mob) => total + (mob.ownerId === localPlayerId), 0) < targetCount) spawnMobs(targetCount);
+  }
+
+  function sendMobSnapshot(targetPlayerId) {
+    if (!channel || channel.readyState !== "open") return;
+    const ownedMobs = mobs.filter(mob => mob.ownerId === localPlayerId).map(mob => ({
+      id: mob.id, kind: mob.kind, x: mob.x, y: mob.y, z: mob.z, yaw: mob.yaw,
+      hp: mob.hp, walkPhase: mob.walkPhase
+    }));
+    send({ type: "mobs", ownerId: localPlayerId, mobs: ownedMobs, target: targetPlayerId });
+  }
+
+  function applyMobSnapshot(packet) {
+    const ownerId = packet.ownerId || packet.playerId;
+    if (typeof ownerId !== "string" || ownerId === localPlayerId || !Array.isArray(packet.mobs) || packet.mobs.length > 32) return;
+    const seen = new Set();
+    const maxRemoteMobs = 64;
+    packet.mobs.forEach(data => {
+      if (!data || typeof data.id !== "string" || !data.id.startsWith(`${ownerId}:`) ||
+          !["zombie", "deer", "boar"].includes(data.kind) ||
+          ![data.x, data.y, data.z, data.yaw, data.hp].every(Number.isFinite) ||
+          Math.hypot(data.x - state.x, data.z - state.z) > 80) return;
+      seen.add(data.id);
+      let mob = mobs.find(candidate => candidate.id === data.id);
+      if (!mob) {
+        if (mobs.reduce((total, candidate) => total + (candidate.ownerId !== localPlayerId), 0) >= maxRemoteMobs) return;
+        const mesh = createMobMesh(data.kind);
+        mesh.position.set(data.x, data.y, data.z);
+        mobGroup.add(mesh);
+        mob = { id: data.id, ownerId, kind: data.kind, x: data.x, y: data.y, z: data.z,
+          yaw: data.yaw, hp: data.hp, targetX: data.x, targetY: data.y, targetZ: data.z,
+          targetYaw: data.yaw, walkPhase: data.walkPhase || 0, mesh };
+        mobs.push(mob);
+      } else {
+        mob.targetX = data.x; mob.targetY = data.y; mob.targetZ = data.z;
+        mob.targetYaw = data.yaw; mob.hp = data.hp;
+      }
+    });
+    for (let index = mobs.length - 1; index >= 0; index--) {
+      const mob = mobs[index];
+      if (mob.ownerId !== ownerId || seen.has(mob.id)) continue;
+      mobGroup.remove(mob.mesh);
+      mobs.splice(index, 1);
+    }
+  }
+
+  function removeRemoteMobs(ownerId) {
+    for (let index = mobs.length - 1; index >= 0; index--) {
+      const mob = mobs[index];
+      if (mob.ownerId === localPlayerId || (ownerId && mob.ownerId !== ownerId)) continue;
+      mobGroup.remove(mob.mesh);
+      mobs.splice(index, 1);
+    }
   }
 
   const fallingMeshes = new Map();
@@ -1319,6 +1394,7 @@
   let pingInterval = null;
   let lastPacket = 0;
   let lastVehiclePacket = 0;
+  let lastMobPacket = 0;
   let lastCityVehicleScan = 0;
   let lastRoomCount = 1;
   let selectedWeapon = "hand"; // "hand" | "block" | "pistol" | "rifle" | "shotgun" | "smg" | "sniper" | "canned" | "fuel" | "battery"
@@ -3383,11 +3459,13 @@
       send({ type: "drops", drops: drops.slice(index, index + 100), target: targetPlayerId });
     }
     vehicles.forEach(v => send({ type: "vehicle", vehicle: serializeVehicle(v), target: targetPlayerId }));
+    sendMobSnapshot(targetPlayerId);
   }
 
   function sendPlayerState() {
     send({
       type: "state",
+      playerId: localPlayerId,
       x: state.x, y: state.y, z: state.z, yaw,
       health: state.health,
       held: selectedWeapon !== "hand",
@@ -3399,7 +3477,15 @@
     channel = dataChannel;
     const onOpenHandler = () => {
       if (channel !== dataChannel) return;
-      localPlayerId = dataChannel.playerId || "self";
+      const previousLocalPlayerId = localPlayerId;
+      localPlayerId = dataChannel.playerId || (dataChannel.role === "host" ? "p2p-host" : "p2p-guest");
+      if (previousLocalPlayerId !== localPlayerId) {
+        mobs.forEach(mob => {
+          if (mob.ownerId !== previousLocalPlayerId) return;
+          mob.ownerId = localPlayerId;
+          mob.id = `${localPlayerId}:${mob.id.slice(mob.id.lastIndexOf(":") + 1)}`;
+        });
+      }
       lastRoomCount = dataChannel.peerCount || 1;
       connectionLabel.textContent = lanMode ? `● LAN ${lastRoomCount}/32`
         : dataChannel.isRelay ? `● Online ${lastRoomCount}/32` : "● P2P conectado";
@@ -3407,6 +3493,7 @@
       toast(lanMode ? "Conexión LAN establecida"
         : dataChannel.isRelay ? "Conexión online establecida" : "Conexión directa P2P establecida");
       if (!dataChannel.isRelay && dataChannel.role === "host") sendWorldSnapshot();
+      sendMobSnapshot();
       sendPlayerState();
       if (playerSkinData) send({ type: "skin", data: playerSkinData });
       clearInterval(pingInterval);
@@ -3421,6 +3508,7 @@
       connectionLabel.textContent = "● Solo";
       connectionLabel.style.color = "";
       clearRemotePlayers();
+      removeRemoteMobs();
       if (channel === dataChannel) channel = null;
       if (peer && (peer === dataChannel || peer.connectionState === "closed" || peer.connectionState === "failed")) {
         peer = null;
@@ -3434,12 +3522,14 @@
 
       if (packet.type === "player-joined" && typeof packet.playerId === "string") {
         if (dataChannel.role === "host") sendWorldSnapshot(packet.playerId);
+        else sendMobSnapshot(packet.playerId);
         sendPlayerState();
         if (playerSkinData) send({ type: "skin", data: playerSkinData });
         return;
       }
       if (packet.type === "player-left" && typeof packet.playerId === "string") {
         removeRemotePlayer(packet.playerId);
+        removeRemoteMobs(packet.playerId);
         return;
       }
       if (packet.type === "room-count" && Number.isInteger(packet.count)) {
@@ -3447,7 +3537,12 @@
         connectionLabel.textContent = lanMode ? `● LAN ${lastRoomCount}/32` : `● Online ${lastRoomCount}/32`;
         return;
       }
-      if (packet.type === "state" && Number.isFinite(packet.x) && Number.isFinite(packet.y) &&
+      if (packet.type === "mobs") {
+        applyMobSnapshot(packet);
+      } else if (packet.type === "mob-hit" && typeof packet.mobId === "string" && Number.isFinite(packet.damage)) {
+        const mob = mobs.find(candidate => candidate.id === packet.mobId && candidate.ownerId === localPlayerId);
+        if (mob) damageMob(mob, packet.damage, true);
+      } else if (packet.type === "state" && Number.isFinite(packet.x) && Number.isFinite(packet.y) &&
           Number.isFinite(packet.z) && Number.isFinite(packet.yaw)) {
         if (Array.isArray(packet.world) && packet.world.some((size, index) => size !== worldDimensions[index])) {
           toast("El otro jugador usa otro tamaño de mundo; entrad con la misma dimensión.");
@@ -5311,6 +5406,10 @@
       if (now - lastPacket > 100) {
         sendPlayerState();
         lastPacket = now;
+      }
+      if (now - lastMobPacket > 140) {
+        sendMobSnapshot();
+        lastMobPacket = now;
       }
       if (activeVehicleId && now - lastVehiclePacket > 140) {
         const v = vehicles.get(activeVehicleId);
