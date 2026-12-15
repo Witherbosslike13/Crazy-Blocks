@@ -1671,6 +1671,28 @@
           : "Conexión directa WebRTC con Worker de señalización.";
   }
 
+  async function encodeDirectDescription(description) {
+    const json = JSON.stringify(description);
+    if (typeof CompressionStream === "undefined") return btoa(json);
+    const stream = new Blob([json]).stream().pipeThrough(new CompressionStream("gzip"));
+    const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+    let binary = "";
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    }
+    return `CB1:${btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}`;
+  }
+
+  async function decodeDirectDescription(code) {
+    if (!code.startsWith("CB1:")) return JSON.parse(atob(code));
+    const base64 = code.slice(4).replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - base64.length % 4) % 4);
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return JSON.parse(await new Response(stream).text());
+  }
+
   document.querySelector("#direct-create")?.addEventListener("click", async () => {
     try {
       if (peer && peer.connectionState !== "closed" && peer.connectionState !== "failed") {
@@ -1683,7 +1705,7 @@
       connected(dc);
       await conn.setLocalDescription(await conn.createOffer());
       await waitForIceGathering(conn);
-      const code = btoa(JSON.stringify(conn.localDescription));
+      const code = await encodeDirectDescription(conn.localDescription);
       const box = document.querySelector("#direct-sdp");
       box.value = code;
       try { await navigator.clipboard.writeText(code); } catch {}
@@ -1697,7 +1719,7 @@
     try {
       const raw = document.querySelector("#direct-sdp").value.trim();
       if (!raw) { toast("Pega primero el código de invitación o respuesta"); return; }
-      const desc = JSON.parse(atob(raw));
+      const desc = await decodeDirectDescription(raw);
       if (desc.type === "answer" && peer && peer.signalingState === "have-local-offer") {
         await peer.setRemoteDescription(desc);
         toast("¡Conectando directamente!");
@@ -1708,7 +1730,7 @@
         await conn.setRemoteDescription(desc);
         await conn.setLocalDescription(await conn.createAnswer());
         await waitForIceGathering(conn);
-        const ans = btoa(JSON.stringify(conn.localDescription));
+        const ans = await encodeDirectDescription(conn.localDescription);
         document.querySelector("#direct-sdp").value = ans;
         try { await navigator.clipboard.writeText(ans); } catch {}
         toast("Respuesta generada y copiada: envíasela al anfitrión");
