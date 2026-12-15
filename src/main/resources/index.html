@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#17251e">
-  <title>Bloques Salvajes — sandbox voxel online</title>
+  <title>Bloques Salvajes — Crazy Blocks</title>
   <link rel="stylesheet" href="style.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
 </head>
@@ -12,24 +12,57 @@
   <main id="game">
     <div id="world"></div>
     <section class="hud">
-      <div class="brand"><span class="cube-icon">◆</span><div><strong>BLOQUES SALVAJES</strong><small>FRONTERA ABIERTA · ONLINE</small></div></div>
-      <div class="stats"><span id="health">♥ 100</span><span id="fps">0 FPS</span><span id="connection">● Solo</span></div>
-      <div class="survival-stats" aria-label="Estado de supervivencia"><span id="hunger-stat">Hambre 100%</span><span id="thirst-stat">Sed 100%</span><span id="armor-stat">Armadura 0</span><span id="fuel-status">Gasolina 0</span><button id="vehicle-toggle" type="button">Vehículo: fuera</button></div>
-      <div id="utility-items" class="utility-items" aria-label="Utilidades rápidas">
-        <button id="utility-medkit" type="button" aria-label="Usar botiquín con G"><b>✚</b><span>Botiquín</span><i id="utility-medkit-count">0</i></button>
-        <button id="utility-grenade" type="button" aria-label="Lanzar granada con T"><b>◉</b><span>Granadas · T</span><i id="utility-grenade-count">0</i></button>
+      <div class="hud-top-left">
+        <div class="brand"><span class="cube-icon">◆</span><div><strong>BLOQUES SALVAJES</strong><small>CRAZY BLOCKS · ONLINE</small></div></div>
+        <div id="utility-items" class="utility-items" aria-label="Utilidades rápidas">
+          <button id="utility-medkit" type="button" aria-label="Usar botiquín con G"><b>✚</b><span>Botiquín · G</span><i id="utility-medkit-count">0</i></button>
+          <button id="utility-grenade" type="button" aria-label="Lanzar granada con T"><b>◉</b><span>Granadas · T</span><i id="utility-grenade-count">0</i></button>
+          <div id="malestar-badge" class="malestar-badge hidden" role="status">⚠ Malestar · Vel -30% · Ataque débil (<span id="malestar-time">0s</span>)</div>
+        </div>
       </div>
-      <button id="controls-open" class="controls-open" type="button" aria-label="Cambiar controles" title="Cambiar controles">⚙</button>
-      <button id="multiplayer-open" class="multiplayer-open" type="button">Multijugador</button>
+
+      <div class="hud-top-right">
+        <div class="hud-top-row">
+          <div class="stats">
+            <span id="health">♥ 100</span>
+            <span id="fps">0 FPS</span>
+            <span id="connection">● Solo</span>
+          </div>
+          <button id="skills-open" class="hud-action-btn" type="button" title="Habilidades (K)">K · Habilidades</button>
+          <button id="attachments-open" class="hud-action-btn" type="button" title="Armero y accesorios (Z)">Z · Armero</button>
+          <button id="multiplayer-open" class="multiplayer-open" type="button">Multijugador</button>
+          <button id="controls-open" class="controls-open" type="button" aria-label="Cambiar controles" title="Cambiar controles">⚙</button>
+        </div>
+        <div class="survival-stats" aria-label="Estado de supervivencia">
+          <span id="hunger-stat">Hambre 100%</span>
+          <span id="thirst-stat" class="thirst-stat">Sed 100% <i id="thirst-bar" class="thirst-bar"><b id="thirst-fill"></b></i></span>
+          <span id="armor-stat">Armadura 0</span>
+        </div>
+        <div id="vehicle-hud" class="vehicle-hud hidden" aria-label="Panel del vehículo">
+          <span id="vehicle-name-stat" class="vehicle-tag">Vehículo</span>
+          <span id="fuel-status" class="vehicle-meter">⛽ Gasolina 0%</span>
+          <span id="battery-status" class="vehicle-meter">⚡ Batería 0%</span>
+          <button id="vehicle-trunk-hud" type="button">Maletero · B</button>
+          <button id="vehicle-toggle" type="button">Salir · V</button>
+        </div>
+        <div id="nearby-vehicle-prompt" class="nearby-vehicle-prompt hidden">
+          <span id="nearby-vehicle-label">Vehículo cercano</span>
+          <button id="nearby-vehicle-enter" type="button">Subir · V</button>
+          <button id="nearby-vehicle-trunk" type="button">Maletero · B</button>
+        </div>
+      </div>
+
+      <div id="sniper-scope-overlay" class="sniper-scope-overlay hidden" aria-hidden="true"></div>
       <div class="crosshair">+</div>
+
       <div id="control-cluster" class="control-cluster">
-        <div id="weapon-status" class="weapon-status">Inventario vacío</div>
+        <div id="weapon-status" class="weapon-status">Mano</div>
         <div id="quickbar" class="quickbar" aria-label="Cinco espacios rápidos personalizados">
-          <button type="button" data-quick-slot="0" class="quick-slot" aria-label="Espacio personalizado 1"><small>1</small><b>＋</b><em>Vacío</em></button>
-          <button type="button" data-quick-slot="1" class="quick-slot" aria-label="Espacio personalizado 2"><small>2</small><b>＋</b><em>Vacío</em></button>
-          <button type="button" data-quick-slot="2" class="quick-slot" aria-label="Espacio personalizado 3"><small>3</small><b>＋</b><em>Vacío</em></button>
-          <button type="button" data-quick-slot="3" class="quick-slot" aria-label="Espacio personalizado 4"><small>4</small><b>＋</b><em>Vacío</em></button>
-          <button type="button" data-quick-slot="4" class="quick-slot" aria-label="Espacio personalizado 5"><small>5</small><b>＋</b><em>Vacío</em></button>
+          <button type="button" data-quick-slot="0" class="quick-slot empty" aria-label="Espacio rápido 1"><small>1</small><b>✋</b><em>Mano</em></button>
+          <button type="button" data-quick-slot="1" class="quick-slot empty" aria-label="Espacio rápido 2"><small>2</small><b>✋</b><em>Mano</em></button>
+          <button type="button" data-quick-slot="2" class="quick-slot empty" aria-label="Espacio rápido 3"><small>3</small><b>✋</b><em>Mano</em></button>
+          <button type="button" data-quick-slot="3" class="quick-slot empty" aria-label="Espacio rápido 4"><small>4</small><b>✋</b><em>Mano</em></button>
+          <button type="button" data-quick-slot="4" class="quick-slot empty" aria-label="Espacio rápido 5"><small>5</small><b>✋</b><em>Mano</em></button>
         </div>
         <div class="legacy-hotbar" aria-hidden="true">
           <span class="selected" data-slot="block" hidden><small data-binding="block">1</small><b>·</b><em id="selected-block-label">Vacío</em></span>
@@ -40,10 +73,12 @@
           <span data-slot="sniper" hidden><small data-binding="sniper">6</small><b>⊕</b><em>Precisión</em></span>
         </div>
       </div>
+
       <div id="minimap-wrapper" class="minimap-wrapper">
         <span>MAPA DEL TERRENO</span>
         <canvas id="minimap" width="192" height="192" aria-label="Minimapa"></canvas>
       </div>
+
       <div id="touch-controls" class="touch-controls hidden" aria-label="Controles táctiles">
         <div id="move-pad" class="move-pad" aria-label="Movimiento">
           <div id="move-knob" class="move-knob"></div>
@@ -56,21 +91,16 @@
           <button type="button" data-touch="break" aria-label="Romper bloque">⛏</button>
           <button type="button" data-touch="place" aria-label="Colocar bloque">＋</button>
           <button type="button" data-touch="reload" aria-label="Recargar">↻</button>
-          <button type="button" data-touch="melee" aria-label="Golpe con puños o espada">✦</button>
+          <button type="button" data-touch="melee" aria-label="Golpe cuerpo a cuerpo">✦</button>
+          <button type="button" data-touch="attachments" aria-label="Accesorios">Z</button>
         </div>
       </div>
     </section>
+
     <section id="welcome" class="panel">
-      <div class="eyebrow">MUNDO ABIERTO · 3D · SIN DESCARGAS</div>
+      <div class="eyebrow">MUNDO ABIERTO · 3D · CRAZY BLOCKS</div>
       <h1>Tu mundo.<br><em>Tus reglas.</em></h1>
-      <p id="welcome-description">Explora un mundo procedural por chunks, construye, crea herramientas y combate. El mundo admite dimensiones de hasta 512×512×512.</p>
-      <label class="world-size-setting" for="world-size">Tamaño del mundo
-        <select id="world-size">
-          <option value="128">128 × 64 × 128 · recomendado</option>
-          <option value="256">256 × 128 × 256</option>
-          <option value="512">512 × 512 × 512 · máximo</option>
-        </select>
-      </label>
+      <p id="welcome-description">Explora un mundo infinito procedural por chunks, conduce motos y coches, equipa accesorios tácticos y sobrevive.</p>
       <label class="world-size-setting" for="graphics-quality">Calidad gráfica
         <select id="graphics-quality">
           <option value="low">Baja · distancia corta</option>
@@ -81,7 +111,7 @@
       <label class="creative-mode-setting"><input id="creative-mode" type="checkbox"> Modo pruebas · inventario creativo</label>
       <button id="play">Entrar al mundo <span>→</span></button>
       <button id="welcome-multiplayer" class="welcome-multiplayer" type="button">Crear o unirse online</button>
-      <p class="menu-help">Cambia teclas desde ⚙ en cualquier momento. Las preferencias se guardan en este navegador.</p>
+      <p class="menu-help">Pulsa E para inventario · L para encender/apagar la linterna · Z para armero/accesorios · V para vehículos · B para maletero.</p>
       <div class="skin-settings menu-skin-settings">
         <h3>Tu skin</h3>
         <img id="skin-preview" alt="Vista previa de tu skin" hidden>
@@ -90,25 +120,36 @@
         <button id="skin-reset" type="button">Usar skin predeterminada</button>
         <p class="menu-help">Se guarda solo en este navegador.</p>
       </div>
-      <footer>Chunks procedurales · las invitaciones también están disponibles durante la partida</footer>
+      <footer>Chunks procedurales · vehículos, accesorios tácticos y multijugador mejorado</footer>
     </section>
+
     <section id="death-panel" class="panel death-panel hidden" aria-label="Has muerto">
       <div class="eyebrow">FIN DE LA PARTIDA</div>
       <h2>Has caído</h2>
       <p>Vuelve al mundo para seguir explorando y construyendo.</p>
       <button id="respawn" type="button">Reaparecer</button>
     </section>
-    <aside id="multiplayer-panel" class="panel multiplayer-panel multiplayer-dock" aria-label="Interfaz multijugador siempre visible">
-      <div class="eyebrow">PANEL DE RED · SIEMPRE VISIBLE</div>
+
+    <aside id="multiplayer-panel" class="panel multiplayer-panel hidden" aria-label="Interfaz multijugador">
+      <div class="eyebrow">CONECTIVIDAD MULTIJUGADOR</div>
       <h2 id="multiplayer-title">Partida online</h2>
       <p id="multiplayer-help" class="menu-help">El relay de Cloudflare retransmite la sala y admite hasta 32 jugadores.</p>
       <div class="peer-controls">
         <div id="network-mode-setting" class="network-mode-setting">
           <label for="network-mode">Modo de conexión:</label>
           <select id="network-mode">
+            <option value="direct">Sin servidor (GitHub Pages · directo)</option>
             <option value="relay">Online con relay · hasta 32 jugadores</option>
-            <option value="p2p">P2P directo · 2 jugadores</option>
+            <option value="p2p">P2P con Worker · 2 jugadores</option>
           </select>
+        </div>
+        <div id="direct-p2p-box" class="direct-p2p-box">
+          <div class="peer-actions">
+            <button id="direct-create" type="button">1. Crear invitación</button>
+            <button id="direct-accept" type="button">2. Aceptar / Conectar</button>
+          </div>
+          <label for="direct-sdp">Código de conexión directo (copia y pega con tu amigo):</label>
+          <textarea id="direct-sdp" rows="3" placeholder="Pulsa '1. Crear invitación' o pega aquí el código de tu amigo…"></textarea>
         </div>
         <div class="peer-actions"><button id="create-room" type="button">Crear sala online</button><button id="join-room" type="button">Unirse online</button></div>
         <label id="invite-code-label" for="invite-code">Código de invitación (8 caracteres):</label>
@@ -124,6 +165,7 @@
       </div>
       <button id="multiplayer-close" class="panel-close" type="button">Volver al juego</button>
     </aside>
+
     <section id="controls-panel" class="panel controls-panel hidden" aria-label="Cambiar controles">
       <div class="eyebrow">AJUSTES DE JUEGO</div>
       <h2>Controles</h2>
@@ -134,20 +176,23 @@
         <button id="controls-reset" type="button">Restaurar por defecto</button>
         <button id="controls-close" type="button">Listo</button>
       </div>
-      <p class="menu-help">Q suelta el objeto seleccionado · G usa un botiquín · T lanza una granada · 1–5 activan los espacios rápidos. Arrastra objetos a la barra y mueve las pilas en el inventario.</p>
+      <p class="menu-help">Q suelta · G botiquín · T granada · Z armero · V subir/bajar · B maletero · 1–5 barra rápida (clic derecho limpia un espacio).</p>
     </section>
+
     <section id="inventory-panel" class="panel inventory-panel hidden" aria-label="Inventario y creación">
       <div class="eyebrow">SUPERVIVENCIA</div>
       <h2>Inventario y creación</h2>
-      <p id="crafting-status" class="menu-help">Las herramientas y armas se crean junto a una mesa de creación.</p>
+      <p id="crafting-status" class="menu-help">Las herramientas, armas y accesorios se crean junto a una mesa de creación.</p>
       <div id="resource-list" class="resource-list"></div>
       <label class="inventory-search-label" for="inventory-search">Buscar objetos o recetas</label>
       <input id="inventory-search" type="search" placeholder="Nombre, material o receta…" autocomplete="off">
       <div class="inventory-workbench">
         <div class="inventory-character">
           <div class="equipment-slots" aria-label="Espacios de equipo">
-            <span title="Casco">□</span><span title="Pechera">□</span>
-            <span title="Pantalones">□</span><span title="Botas">□</span>
+            <span id="equip-slot-helmet" title="Casco">□</span>
+            <span id="equip-slot-vest" title="Chaleco / Armadura">□</span>
+            <span id="equip-slot-hand" title="Objeto en mano">✋</span>
+            <span id="equip-slot-unequip" title="Desequipar todo" role="button" tabindex="0">✕</span>
           </div>
           <canvas id="inventory-avatar" width="96" height="144" aria-label="Vista previa del jugador"></canvas>
         </div>
@@ -175,14 +220,134 @@
         </section>
         <section class="inventory-side" aria-label="Objetos">
           <h3 class="inventory-heading">Inventario</h3>
-          <p class="menu-help">Los bloques, herramientas y munición aparecen aquí al recogerlos.</p>
-          <div class="inventory-capacity"><span id="inventory-capacity">0 / 32 espacios</span><small>Pulsa un objeto para asignarlo al espacio 1 · arrastra para reordenar o equipar</small></div>
+          <p class="menu-help">Pulsa un objeto para asignarlo a la barra · arrastra para reordenar · clic en Desequipar para volver a mano vacía.</p>
+          <div class="inventory-capacity">
+        <span id="inventory-capacity">0 / 32 espacios</span>
+        <button id="creative-blocks-open" class="creative-blocks-btn hidden" type="button">Catálogo de bloques (Creativo)</button>
+        <small>1–5 barra rápida · clic derecho en barra para vaciar</small>
+      </div>
           <div id="inventory-list" class="inventory-list" aria-label="Inventario de 32 espacios"></div>
           <div id="inventory-overflow" class="inventory-overflow" hidden></div>
         </section>
       </div>
       <button id="inventory-close" class="panel-close" type="button">Volver al mundo</button>
     </section>
+
+    <section id="attachments-panel" class="panel attachments-panel hidden" aria-label="Armero táctico y accesorios">
+      <div class="eyebrow">ARMERO TÁCTICO · COD / UNTURNED / DAYZ · TECLA Z</div>
+      <h2>Accesorios del arma</h2>
+      <div id="gunsmith-weapon-tabs" class="gunsmith-tabs" aria-label="Armas disponibles"></div>
+      <div class="gunsmith-layout">
+        <div class="gunsmith-left">
+          <div class="gunsmith-weapon-banner">
+            <div>
+              <strong id="gunsmith-weapon-name">Sin armas</strong>
+              <small id="gunsmith-weapon-meta">Fabrica o recoge un arma de fuego para personalizarla.</small>
+            </div>
+            <button id="gunsmith-equip-weapon" type="button">Equipar arma</button>
+          </div>
+          <div id="gunsmith-slots" class="gunsmith-slots" aria-label="Ranuras de accesorios"></div>
+          <div id="gunsmith-stats" class="gunsmith-stats" aria-label="Estadísticas del arma"></div>
+        </div>
+        <div class="gunsmith-right">
+          <h3 class="inventory-heading">Accesorios compatibles en inventario</h3>
+          <p class="menu-help">Añade o quita miras, bocachas, acoples, cargadores y culatas en cualquier momento.</p>
+          <div id="gunsmith-available" class="gunsmith-available"></div>
+        </div>
+      </div>
+      <button id="attachments-close" class="panel-close" type="button">Cerrar armero (Z / Esc)</button>
+    </section>
+
+    <section id="trunk-panel" class="panel trunk-panel hidden" aria-label="Maletero del vehículo">
+      <div class="eyebrow">VEHÍCULO Y ALMACENAMIENTO · TECLA B</div>
+      <h2 id="trunk-title">Maletero</h2>
+      <div class="trunk-vitals">
+        <div class="trunk-meter-card">
+          <div class="trunk-meter-head"><span>⛽ Gasolina</span><strong id="trunk-fuel-text">0%</strong></div>
+          <div class="trunk-meter-bar"><div id="trunk-fuel-fill" class="trunk-meter-fill fuel"></div></div>
+          <button id="trunk-refuel-btn" type="button">Rellenar (+50% · 1 bidón)</button>
+        </div>
+        <div class="trunk-meter-card">
+          <div class="trunk-meter-head"><span>⚡ Batería</span><strong id="trunk-battery-text">0%</strong></div>
+          <div class="trunk-meter-bar"><div id="trunk-battery-fill" class="trunk-meter-fill battery"></div></div>
+          <button id="trunk-battery-btn" type="button">Poner/cargar (+100% · 1 batería)</button>
+        </div>
+      </div>
+      <div class="trunk-columns">
+        <section class="trunk-side">
+          <div class="trunk-side-head">
+            <h3 class="inventory-heading">Espacios del maletero</h3>
+            <span id="trunk-capacity-badge" class="trunk-capacity-badge">0 / 15 espacios</span>
+          </div>
+          <div id="trunk-items-list" class="trunk-list"></div>
+        </section>
+        <section class="trunk-side">
+          <div class="trunk-side-head">
+            <h3 class="inventory-heading">Tu inventario</h3>
+            <span class="menu-help">Guarda o saca equipo</span>
+          </div>
+          <div id="trunk-player-list" class="trunk-list"></div>
+        </section>
+      </div>
+      <button id="trunk-close" class="panel-close" type="button">Cerrar maletero (B / Esc)</button>
+    </section>
+
+    <section id="creative-blocks-panel" class="panel creative-blocks-panel hidden" aria-label="Catálogo de bloques creativo">
+      <div class="eyebrow">MODO CREATIVO</div>
+      <h2>Catálogo de bloques</h2>
+      <p class="menu-help">Elige cualquier bloque para añadirlo a tu inventario y equiparlo en tu barra rápida.</p>
+      <div id="creative-blocks-grid" class="creative-blocks-grid"></div>
+      <button id="creative-blocks-close" class="panel-close" type="button">Volver al inventario</button>
+    </section>
+
+    <section id="forge-panel" class="panel forge-panel hidden" aria-label="Forja interactuable">
+      <div class="eyebrow">FORJA DE METALURGIA · CLIC DERECHO</div>
+      <h2>Forja</h2>
+      <p class="menu-help">Forja herramientas, armas, armaduras, munición y repara tu cuchillo o equipo roto con materiales minados.</p>
+      <div class="forge-sections">
+        <div>
+          <h3 class="inventory-heading">Reparar equipo y forjar balas</h3>
+          <div id="forge-repair-list" class="craft-list"></div>
+          <div id="forge-ammo-list" class="craft-list"></div>
+        </div>
+        <div>
+          <h3 class="inventory-heading">Forjar herramientas, armas y armaduras</h3>
+          <div id="forge-craft-list" class="craft-list"></div>
+        </div>
+      </div>
+      <button id="forge-close" class="panel-close" type="button">Cerrar forja (Esc)</button>
+    </section>
+
+    <section id="chest-panel" class="panel trunk-panel hidden" aria-label="Cofre">
+      <div class="eyebrow">ALMACENAMIENTO · CLIC DERECHO</div>
+      <h2 id="chest-title">Cofre (40 espacios)</h2>
+      <div class="trunk-columns">
+        <section class="trunk-side">
+          <div class="trunk-side-head">
+            <h3 class="inventory-heading">Contenido del cofre</h3>
+            <span id="chest-capacity-badge" class="trunk-capacity-badge">0 / 40 espacios</span>
+          </div>
+          <div id="chest-items-list" class="trunk-list"></div>
+        </section>
+        <section class="trunk-side">
+          <div class="trunk-side-head">
+            <h3 class="inventory-heading">Tu inventario</h3>
+            <span class="menu-help">Guarda o saca objetos</span>
+          </div>
+          <div id="chest-player-list" class="trunk-list"></div>
+        </section>
+      </div>
+      <button id="chest-close" class="panel-close" type="button">Cerrar cofre (Esc)</button>
+    </section>
+
+    <section id="skills-panel" class="panel controls-panel hidden" aria-label="Habilidades">
+      <div class="eyebrow">PROGRESIÓN · TECLA K</div>
+      <h2>Habilidades</h2>
+      <p id="skills-xp-label" class="menu-help">XP disponible: 0</p>
+      <div id="skills-list" class="craft-list"></div>
+      <button id="skills-close" class="panel-close" type="button">Cerrar habilidades (K / Esc)</button>
+    </section>
+
     <div id="notice" role="status"></div>
   </main>
   <script src="game.js"></script>
@@ -191,7 +356,8 @@
     const worldSizes = { "128": [128, 64, 128], "256": [256, 128, 256], "512": [512, 512, 512] };
     const selectedWorld = new URLSearchParams(location.search).get("world") || "128";
     const dimensions = worldSizes[selectedWorld] || worldSizes["128"];
-    document.querySelector("#world-size").value = worldSizes[selectedWorld] ? selectedWorld : "128";
+    const worldSizeEl = document.querySelector("#world-size");
+    if (worldSizeEl) worldSizeEl.value = worldSizes[selectedWorld] ? selectedWorld : "128";
     window.voxelConfigureWorld(...dimensions);
     window.main([]);
   </script>
