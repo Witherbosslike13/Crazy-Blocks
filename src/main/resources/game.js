@@ -3148,7 +3148,7 @@
     if (sniperScopeOverlay) {
       sniperScopeOverlay.classList.toggle("hidden", !(aiming && optic));
       sniperScopeOverlay.querySelector(".scope-reticle").dataset.type = optic?.id || "";
-      document.querySelector(".crosshair").style.display = aiming && optic ? "none" : "";
+      sniperScopeOverlay.setAttribute("aria-hidden", String(!(aiming && optic)));
     }
   }
 
