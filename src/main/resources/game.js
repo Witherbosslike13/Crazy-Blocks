@@ -784,9 +784,17 @@
 
   const pickupMeshes = new Map();
   const dropMeshes = new Map();
+  let pickupRenderRevision = -1;
   let dropRenderRevision = -1;
   let dropMotionRevision = -1;
   let worldSignature = -1;
+  const chunkRevisions = new Map();
+  const chunkSlots = new Map();
+  const terrainChunks = new Map();
+  const blockMeshes = new Map();
+  const nextBlockIndex = new Map();
+  const freeBlockIndices = new Map();
+  const zeroBlockMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
   const minimap = document.querySelector("#minimap");
   const minimapContext = minimap.getContext("2d");
   const minimapColors = {
@@ -805,53 +813,183 @@
     });
   }
 
+  function blockMatrix(block, transform) {
+    if (block.t === 24) {
+      transform.position.set(block.x + 0.5, block.y + 0.34, block.z + 0.5);
+      transform.scale.set(0.16, 0.68, 0.16);
+    } else if (block.t === 25) {
+      transform.position.set(block.x + 0.5, block.y + 0.5, block.z + 0.5);
+      transform.scale.set(0.56, 0.72, 0.56);
+    } else if (block.t === 38) {
+      transform.position.set(block.x + 0.5, block.y + 0.48, block.z + 0.5);
+      transform.scale.set(0.72, 0.96, 0.24);
+    } else if (block.t === 32) {
+      transform.position.set(block.x + 0.5, block.y + 0.96, block.z + 0.5);
+      transform.scale.set(0.94, 1.92, 0.24);
+    } else if (block.t === 33) {
+      transform.position.set(block.x + 0.14, block.y + 0.96, block.z + 0.85);
+      transform.scale.set(0.22, 1.92, 0.92);
+    } else if (block.t === 36 || block.t === 37) {
+      transform.position.set(block.x + 0.5, block.y + 0.35, block.z + 0.5);
+      transform.scale.set(0.62, 0.70, 0.62);
+    } else {
+      transform.position.set(block.x + 0.5, block.y + 0.5, block.z + 0.5);
+      transform.scale.set(1, 1, 1);
+    }
+    transform.rotation.set(0, 0, 0);
+    transform.updateMatrix();
+    return transform.matrix;
+  }
+
+  function createBlockMesh(type, capacity) {
+    const mesh = new THREE.InstancedMesh(cube, materials[type], capacity);
+    mesh.count = 0;
+    mesh.userData.blocks = Array(capacity).fill(null);
+    blockMeshes.set(type, mesh);
+    nextBlockIndex.set(type, 0);
+    freeBlockIndices.set(type, []);
+    blockGroup.add(mesh);
+    return mesh;
+  }
+
+  function ensureBlockMeshCapacity(type, required) {
+    let mesh = blockMeshes.get(type);
+    if (!mesh) return createBlockMesh(type, Math.max(4096, required + 1024));
+    const capacity = mesh.instanceMatrix.count;
+    if (required <= capacity) return mesh;
+    const grown = new THREE.InstancedMesh(cube, materials[type], Math.max(required, capacity * 2));
+    grown.count = mesh.count;
+    grown.userData.blocks = Array(grown.instanceMatrix.count).fill(null);
+    const matrix = new THREE.Matrix4();
+    for (let index = 0; index < mesh.count; index++) {
+      mesh.getMatrixAt(index, matrix);
+      grown.setMatrixAt(index, matrix);
+      grown.userData.blocks[index] = mesh.userData.blocks[index];
+    }
+    grown.instanceMatrix.needsUpdate = true;
+    blockGroup.remove(mesh);
+    blockGroup.add(grown);
+    blockMeshes.set(type, grown);
+    mesh.dispose();
+    return grown;
+  }
+
+  function releaseChunkInstances(key) {
+    const slots = chunkSlots.get(key) || [];
+    slots.forEach(({ type, index }) => {
+      const mesh = blockMeshes.get(type);
+      if (!mesh) return;
+      mesh.setMatrixAt(index, zeroBlockMatrix);
+      mesh.userData.blocks[index] = null;
+      freeBlockIndices.get(type).push(index);
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.boundingBox = null;
+      mesh.boundingSphere = null;
+    });
+    chunkSlots.delete(key);
+  }
+
+  function addChunkInstances(key, blocks) {
+    const groups = {};
+    blocks.forEach(block => {
+      const type = String(block.t);
+      if (!groups[type]) groups[type] = [];
+      groups[type].push(block);
+    });
+    const transform = new THREE.Object3D();
+    const slots = [];
+    Object.entries(groups).forEach(([type, entries]) => {
+      let next = nextBlockIndex.get(type) || 0;
+      const free = freeBlockIndices.get(type) || [];
+      const mesh = ensureBlockMeshCapacity(type, next + Math.max(0, entries.length - free.length));
+      entries.forEach(block => {
+        const index = free.length ? free.pop() : next++;
+        mesh.setMatrixAt(index, blockMatrix(block, transform));
+        mesh.userData.blocks[index] = block;
+        slots.push({ type, index });
+        if (index >= mesh.count) mesh.count = index + 1;
+      });
+      nextBlockIndex.set(type, next);
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.boundingBox = null;
+      mesh.boundingSphere = null;
+    });
+    chunkSlots.set(key, slots);
+    terrainChunks.set(key, blocks);
+  }
+
+  function rebuildTerrainSurface() {
+    surface = new Map();
+    terrainChunks.forEach(blocks => blocks.forEach(block => {
+      const key = `${block.x},${block.z}`;
+      if (!surface.has(key) || block.y > surface.get(key).y) surface.set(key, block);
+    }));
+  }
+
+  function initializeChunkMeshes(manifest) {
+    const blocks = JSON.parse(window.voxelWorld());
+    drawTerrainMap(blocks);
+    const groups = {};
+    blocks.forEach(block => {
+      const type = String(block.t);
+      if (!groups[type]) groups[type] = [];
+      groups[type].push(block);
+      const key = `${Math.floor(block.x / 16)},${Math.floor(block.z / 16)}`;
+      if (!terrainChunks.has(key)) terrainChunks.set(key, []);
+      terrainChunks.get(key).push(block);
+    });
+    const transform = new THREE.Object3D();
+    Object.entries(groups).forEach(([type, entries]) => {
+      const capacity = entries.length + Math.max(2048, Math.ceil(entries.length * 0.2));
+      const mesh = createBlockMesh(type, capacity);
+      mesh.count = entries.length;
+      const allSlots = new Map();
+      entries.forEach((block, index) => {
+        mesh.setMatrixAt(index, blockMatrix(block, transform));
+        mesh.userData.blocks[index] = block;
+        const key = `${Math.floor(block.x / 16)},${Math.floor(block.z / 16)}`;
+        if (!allSlots.has(key)) allSlots.set(key, []);
+        allSlots.get(key).push({ type, index });
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.boundingBox = null;
+      mesh.boundingSphere = null;
+      allSlots.forEach((slots, key) => {
+        if (!chunkSlots.has(key)) chunkSlots.set(key, []);
+        chunkSlots.get(key).push(...slots);
+      });
+      nextBlockIndex.set(type, entries.length);
+    });
+    manifest.forEach(chunk => chunkRevisions.set(`${chunk.x},${chunk.z}`, chunk.revision));
+  }
+
   function renderWorld() {
     const revision = window.voxelChunkRevision();
     if (revision === worldSignature) return;
-    const blocks = JSON.parse(window.voxelWorld());
-    Array.from(blockGroup.children).forEach(mesh => {
-      blockGroup.remove(mesh);
-      mesh.dispose();
-    });
-    const groups = {};
-    Object.keys(textureNames).forEach(type => { groups[type] = []; });
-    blocks.forEach(block => { if (groups[block.t]) groups[block.t].push(block); });
-    Object.keys(groups).forEach(type => {
-      const entries = groups[type];
-      if (!entries.length) return;
-      const mesh = new THREE.InstancedMesh(cube, materials[type], entries.length);
-      const transform = new THREE.Object3D();
-      entries.forEach((block, index) => {
-        if (type === "24") {
-          transform.position.set(block.x + 0.5, block.y + 0.34, block.z + 0.5);
-          transform.scale.set(0.16, 0.68, 0.16);
-        } else if (type === "25") {
-          transform.position.set(block.x + 0.5, block.y + 0.5, block.z + 0.5);
-          transform.scale.set(0.56, 0.72, 0.56);
-        } else if (type === "38") {
-          transform.position.set(block.x + 0.5, block.y + 0.48, block.z + 0.5);
-          transform.scale.set(0.72, 0.96, 0.24);
-        } else if (type === "32") {
-          transform.position.set(block.x + 0.5, block.y + 0.96, block.z + 0.5);
-          transform.scale.set(0.94, 1.92, 0.24);
-        } else if (type === "33") {
-          transform.position.set(block.x + 0.14, block.y + 0.96, block.z + 0.85);
-          transform.scale.set(0.22, 1.92, 0.92);
-        } else if (type === "36" || type === "37") {
-          transform.position.set(block.x + 0.5, block.y + 0.35, block.z + 0.5);
-          transform.scale.set(0.62, 0.70, 0.62);
-        } else {
-          transform.position.set(block.x + 0.5, block.y + 0.5, block.z + 0.5);
-          transform.scale.set(1, 1, 1);
-        }
-        transform.updateMatrix();
-        mesh.setMatrixAt(index, transform.matrix);
+    const manifest = JSON.parse(window.voxelChunkManifest());
+    if (!chunkRevisions.size) {
+      initializeChunkMeshes(manifest);
+    } else {
+      const active = new Set(manifest.map(chunk => `${chunk.x},${chunk.z}`));
+      let terrainChanged = false;
+      Array.from(chunkRevisions.keys()).forEach(key => {
+        if (active.has(key)) return;
+        releaseChunkInstances(key);
+        terrainChunks.delete(key);
+        chunkRevisions.delete(key);
+        terrainChanged = true;
       });
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.userData.blocks = entries;
-      blockGroup.add(mesh);
-    });
-    drawTerrainMap(blocks);
+      manifest.forEach(chunk => {
+        const key = `${chunk.x},${chunk.z}`;
+        if (chunkRevisions.get(key) === chunk.revision) return;
+        releaseChunkInstances(key);
+        const blocks = JSON.parse(window.voxelChunkBlocks(chunk.x, chunk.z));
+        addChunkInstances(key, blocks);
+        chunkRevisions.set(key, chunk.revision);
+        terrainChanged = true;
+      });
+      if (terrainChanged) rebuildTerrainSurface();
+    }
     renderPickups();
     renderDrops();
     worldSignature = revision;
@@ -879,6 +1017,8 @@
   }
 
   function renderPickups() {
+    const revision = window.voxelPickupRevision();
+    if (revision === pickupRenderRevision) return;
     pickupGroup.clear();
     pickupMeshes.clear();
     JSON.parse(window.voxelPickups()).forEach(pickup => {
@@ -889,6 +1029,7 @@
       pickupMeshes.set(pickup.id, mesh);
       pickupGroup.add(mesh);
     });
+    pickupRenderRevision = revision;
   }
 
   function renderDrops() {

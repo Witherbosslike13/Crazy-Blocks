@@ -102,6 +102,7 @@ public final class Game {
     private static boolean initialized;
     private static boolean creativeMode;
     private static int chunkRevision;
+    private static int pickupRevision;
     private static int dropRevision;
     private static int dropMotionRevision;
     private static int meatFreshness = 100;
@@ -359,7 +360,7 @@ public final class Game {
             }
         }
 
-        chunkRevision++;
+        chunk.revision = ++chunkRevision;
     }
 
     private static void generateCityInChunk(Chunk chunk, int startX, int chunkZ, int endX, int endZ) {
@@ -396,6 +397,7 @@ public final class Game {
                                     : (weapon >= 8 && weapon <= 12) ? (40 + Math.abs(cellSeed * 29 + cellX * 19) % 61) : 1;
                             pickups.put(pickupId, new Pickup(pickupId, centerX + 0.5,
                                     baseY + 1.15, centerZ + 0.5, weapon, amount));
+                            pickupRevision++;
                         }
                     }
                     if (baseY + height < worldHeight) chunk.set(bx - startX, baseY + height, bz - chunkZ, WOOD, false);
@@ -688,7 +690,12 @@ public final class Game {
     private static void setBlock(int bx, int by, int bz, byte block, boolean tree) {
         if (!inside(bx, by, bz)) return;
         Chunk chunk = chunks.get(chunkKey(Math.floorDiv(bx, CHUNK_SIZE), Math.floorDiv(bz, CHUNK_SIZE)));
-        if (chunk != null) chunk.set(Math.floorMod(bx, CHUNK_SIZE), by, Math.floorMod(bz, CHUNK_SIZE), block, tree);
+        if (chunk != null) {
+            int lx = Math.floorMod(bx, CHUNK_SIZE), lz = Math.floorMod(bz, CHUNK_SIZE);
+            if (chunk.get(lx, by, lz) == block) return;
+            chunk.set(lx, by, lz, block, tree);
+            chunk.revision = ++chunkRevision;
+        }
     }
 
     private static boolean intersectsSolidBlock(double px, double feetY, double pz) {
@@ -721,6 +728,7 @@ public final class Game {
         private final byte[] blocks;
         private final boolean[] treeBlocks;
         private final int[] columnTop;
+        private int revision;
 
         private Chunk(int height) {
             blocks = new byte[CHUNK_SIZE * height * CHUNK_SIZE];
@@ -1114,6 +1122,44 @@ public final class Game {
                         json.append("{\"x\":").append(startX + localX).append(",\"y\":").append(by)
                                 .append(",\"z\":").append(startZ + localZ).append(",\"t\":").append(block).append('}');
                     }
+                }
+            }
+        }
+        return json.append(']').toString();
+    }
+
+    @JSExport
+    public static String voxelChunkManifest() {
+        StringBuilder json = new StringBuilder("[");
+        boolean first = true;
+        for (Map.Entry<Long, Chunk> entry : chunks.entrySet()) {
+            if (!first) json.append(',');
+            first = false;
+            json.append("{\"x\":").append((int) (entry.getKey() >> 32))
+                    .append(",\"z\":").append((int) (long) entry.getKey())
+                    .append(",\"revision\":").append(entry.getValue().revision).append('}');
+        }
+        return json.append(']').toString();
+    }
+
+    @JSExport
+    public static String voxelChunkBlocks(int chunkX, int chunkZ) {
+        Chunk chunk = chunks.get(chunkKey(chunkX, chunkZ));
+        if (chunk == null) return "[]";
+        StringBuilder json = new StringBuilder("[");
+        boolean first = true;
+        int startX = chunkX * CHUNK_SIZE, startZ = chunkZ * CHUNK_SIZE;
+        for (int localX = 0; localX < CHUNK_SIZE; localX++) {
+            for (int localZ = 0; localZ < CHUNK_SIZE; localZ++) {
+                int topY = chunk.topY(localX, localZ);
+                for (int by = 0; by <= topY; by++) {
+                    byte block = chunk.get(localX, by, localZ);
+                    int bx = startX + localX, bz = startZ + localZ;
+                    if (block == AIR || !isVisibleBlock(bx, by, bz, block)) continue;
+                    if (!first) json.append(',');
+                    first = false;
+                    json.append("{\"x\":").append(bx).append(",\"y\":").append(by)
+                            .append(",\"z\":").append(bz).append(",\"t\":").append(block).append('}');
                 }
             }
         }
@@ -2213,6 +2259,9 @@ public final class Game {
     }
 
     @JSExport
+    public static int voxelPickupRevision() { return pickupRevision; }
+
+    @JSExport
     public static String voxelDrops() {
         StringBuilder json = new StringBuilder("[");
         boolean first = true;
@@ -2352,6 +2401,7 @@ public final class Game {
         }
         pickups.remove(id);
         collectedPickups.add(id);
+        pickupRevision++;
         chunkRevision++;
         if (pickup.weapon == 6) {
             if (!creativeMode) inventory[MEDKIT_SLOT] = Math.min(99, inventory[MEDKIT_SLOT] + pickup.amount);
@@ -2395,7 +2445,7 @@ public final class Game {
     @JSExport
     public static void voxelApplyPickup(int id) {
         collectedPickups.add(id);
-        pickups.remove(id);
+        if (pickups.remove(id) != null) pickupRevision++;
         chunkRevision++;
     }
 
