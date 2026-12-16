@@ -1091,6 +1091,7 @@
       const key = `${block.x},${block.z}`;
       if (!surface.has(key) || block.y > surface.get(key).y) surface.set(key, block);
     });
+    minimapCacheDirty = true;
   }
 
   function blockMatrix(block, transform) {
@@ -1204,6 +1205,7 @@
       const key = `${block.x},${block.z}`;
       if (!surface.has(key) || block.y > surface.get(key).y) surface.set(key, block);
     }));
+    minimapCacheDirty = true;
   }
 
   function initializeChunkMeshes(manifest) {
@@ -3606,6 +3608,8 @@
   }
 
   let lastMinimapDrawAt = 0;
+  let minimapCache = new Map();
+  let minimapCacheDirty = true;
   function drawMinimap() {
     const now = performance.now();
     if (now - lastMinimapDrawAt < 125) return;
@@ -3615,15 +3619,24 @@
     minimapContext.fillRect(0, 0, MAP_SIZE, MAP_SIZE);
     const radius = 48;
     const cell = MAP_SIZE / (radius * 2);
-    surface.forEach(block => {
-      const x = block.x;
-      const z = block.z;
-      if (Math.abs(x - state.x) > radius || Math.abs(z - state.z) > radius) return;
+    const originX = Math.floor(state.x), originZ = Math.floor(state.z);
+    if (minimapCacheDirty || minimapCache.originX !== originX || minimapCache.originZ !== originZ) {
+      const tiles = new Map();
+      for (let x = originX - radius; x <= originX + radius; x++) {
+        for (let z = originZ - radius; z <= originZ + radius; z++) {
+          const block = surface.get(`${x},${z}`);
+          if (block) tiles.set(`${x},${z}`, block);
+        }
+      }
+      minimapCache = { originX, originZ, tiles };
+      minimapCacheDirty = false;
+    }
+    minimapCache.tiles.forEach(block => {
       const shade = Math.max(0.82, Math.min(1.12, 0.92 + block.y * 0.004));
       minimapContext.globalAlpha = shade;
       minimapContext.fillStyle = minimapColors[block.t] || "#59645b";
-      minimapContext.fillRect(MAP_SIZE / 2 + (x - state.x) * cell,
-        MAP_SIZE / 2 + (z - state.z) * cell, Math.ceil(cell), Math.ceil(cell));
+      minimapContext.fillRect(MAP_SIZE / 2 + (block.x - state.x) * cell,
+        MAP_SIZE / 2 + (block.z - state.z) * cell, Math.ceil(cell), Math.ceil(cell));
     });
     minimapContext.globalAlpha = 1;
     // Draw vehicles on minimap
@@ -5360,12 +5373,6 @@
   });
 
   document.addEventListener("keyup", event => {
-    if (event.code === "KeyK" && !event.repeat) {
-      if (skillsPanel && !skillsPanel.classList.contains("hidden")) {
-        skillsPanel.classList.add("hidden"); lockPointer();
-      } else openSkills();
-      return;
-    }
     const action = findAction(event.code);
     if (action) keys.delete(action);
   });
@@ -5528,7 +5535,7 @@
   });
 
   function collectNearbyPickups() {
-    Array.from(pickupMeshes.entries()).forEach(([id, mesh]) => {
+    pickupMeshes.forEach((mesh, id) => {
       const dx = mesh.position.x - state.x;
       const dy = mesh.position.y - (state.y - 1.65);
       const dz = mesh.position.z - state.z;
@@ -5577,7 +5584,7 @@
   }
 
   function collectNearbyDrops() {
-    Array.from(dropMeshes.entries()).forEach(([id, mesh]) => {
+    dropMeshes.forEach((mesh, id) => {
       if (performance.now() - mesh.userData.createdAt < 800) return;
       const dx = mesh.position.x - state.x;
       const dy = mesh.position.y - (state.y - 1.65);
@@ -5616,6 +5623,9 @@
   let fpsSampleStart = previous;
   let fpsFrames = 0;
   let lastRenderedFoodRevision = -1;
+  const healthHud = document.querySelector("#health");
+  const fpsHud = document.querySelector("#fps");
+  const dayPhaseHud = document.querySelector("#day-phase");
 
   function frame(now) {
     const dt = Math.min((now - previous) / 1000, 0.05);
@@ -5626,7 +5636,7 @@
     }
     fpsFrames++;
     if (now - fpsSampleStart >= 500) {
-      document.querySelector("#fps").textContent = `${Math.round(fpsFrames * 1000 / (now - fpsSampleStart))} FPS`;
+      fpsHud.textContent = `${Math.round(fpsFrames * 1000 / (now - fpsSampleStart))} FPS`;
       fpsFrames = 0;
       fpsSampleStart = now;
     }
@@ -5643,7 +5653,7 @@
     sun.position.set(Math.cos(dayPhase * Math.PI * 2) * 28, Math.sin(dayPhase * Math.PI * 2) * 32, 16);
     sun.intensity = 0.08 + daylight * 2.17;
     hemisphere.intensity = 0.55 + daylight * 1.45;
-    const dayLabel = document.querySelector("#day-phase");
+    const dayLabel = dayPhaseHud;
     if (dayLabel) dayLabel.textContent = isNightTime
       ? `☾ Noche${lastZombieWaveCycle === dayCycle ? ` · Oleada ${Math.floor(dayCycle / 4)}` : ""}` : "☀ Día";
 
@@ -5758,7 +5768,7 @@
       }
     }
 
-    document.querySelector("#health").textContent = `♥ ${state.health}`;
+    healthHud.textContent = `♥ ${state.health}`;
     updateSurvivalHud();
     if (state.health <= 0 && !deathScreenShown) {
       deathScreenShown = true;
