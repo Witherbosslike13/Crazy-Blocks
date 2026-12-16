@@ -2103,10 +2103,21 @@
   }
 
   // Signaling & Network UI
+  const defaultSignalingUrl = "https://bloques-salvajes-signaling.crazyblocks.workers.dev";
   try {
-    signalingUrlInput.value = localStorage.getItem("voxel-signaling-url") || "";
+    signalingUrlInput.value = localStorage.getItem("voxel-signaling-url") || defaultSignalingUrl;
+    if (!localStorage.getItem("voxel-network-mode") && !lanMode) {
+      networkModeSelect.value = "p2p";
+    } else if (!lanMode) {
+      const savedMode = localStorage.getItem("voxel-network-mode");
+      if (savedMode && networkModeSelect.querySelector(`option[value="${savedMode}"]`)) {
+        networkModeSelect.value = savedMode;
+      }
+    }
   } catch (error) {
     console.error("No se pudo leer la URL de señalización.", error);
+    signalingUrlInput.value = defaultSignalingUrl;
+    if (!lanMode) networkModeSelect.value = "p2p";
   }
 
   if (lanMode) {
@@ -2126,6 +2137,9 @@
   } else {
     updateNetworkModeUi();
   }
+  if (!lanMode) networkModeSelect.addEventListener("change", () => {
+    try { localStorage.setItem("voxel-network-mode", networkModeSelect.value); } catch (error) {}
+  });
 
   function updateNetworkModeUi() {
     const mode = networkModeSelect.value;
@@ -2153,7 +2167,7 @@
       ? "https://crazy-blocks-relay.onrender.com" : "https://tu-worker.tu-cuenta.workers.dev";
     document.querySelector("#signaling-help").textContent = renderRelay
       ? "Guarda la URL HTTPS del servicio Render. El juego usará WSS automáticamente; comparte el código de sala con tu compañero."
-      : "Configura la URL del Worker una vez en cada navegador. El código expira a los 10 minutos; el relay retransmite la partida.";
+      : "Worker de clase precargado. Puedes reemplazar esta URL si quieres usar otro servidor de señalización.";
   }
 
   async function encodeDirectDescription(description) {
