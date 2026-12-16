@@ -2106,10 +2106,10 @@
   const defaultSignalingUrl = "https://bloques-salvajes-signaling.crazyblocks.workers.dev";
   try {
     signalingUrlInput.value = localStorage.getItem("voxel-signaling-url") || defaultSignalingUrl;
-    if (!localStorage.getItem("voxel-network-mode") && !lanMode) {
-      networkModeSelect.value = "p2p";
+    const savedMode = localStorage.getItem("voxel-network-mode");
+    if ((!savedMode || savedMode === "p2p") && !lanMode) {
+      networkModeSelect.value = "relay";
     } else if (!lanMode) {
-      const savedMode = localStorage.getItem("voxel-network-mode");
       if (savedMode && networkModeSelect.querySelector(`option[value="${savedMode}"]`)) {
         networkModeSelect.value = savedMode;
       }
@@ -2117,7 +2117,7 @@
   } catch (error) {
     console.error("No se pudo leer la URL de señalización.", error);
     signalingUrlInput.value = defaultSignalingUrl;
-    if (!lanMode) networkModeSelect.value = "p2p";
+    if (!lanMode) networkModeSelect.value = "relay";
   }
 
   if (lanMode) {
@@ -2158,7 +2158,7 @@
           : renderRelay ? "Partida online de prueba (WSS)" : "Partida P2P con Worker";
     document.querySelector("#multiplayer-help").textContent =
       mode === "direct" ? "Funciona en GitHub Pages sin desplegar nada: copia el código y pégalo con tu amigo."
-        : mode === "relay" ? "El relay de Cloudflare retransmite la sala hasta 32 jugadores."
+        : mode === "relay" ? "Worker de clase: la sala retransmite la partida hasta 32 jugadores (anfitrión incluido)."
           : renderRelay ? "Prueba el relay WSS alojado en Render. Ambos jugadores deben usar la misma URL del servicio."
             : "Conexión directa WebRTC con Worker de señalización.";
     document.querySelector("#signaling-url-label").textContent = renderRelay
@@ -2167,7 +2167,7 @@
       ? "https://crazy-blocks-relay.onrender.com" : "https://tu-worker.tu-cuenta.workers.dev";
     document.querySelector("#signaling-help").textContent = renderRelay
       ? "Guarda la URL HTTPS del servicio Render. El juego usará WSS automáticamente; comparte el código de sala con tu compañero."
-      : "Worker de clase precargado. Puedes reemplazar esta URL si quieres usar otro servidor de señalización.";
+      : "Worker de clase precargado. Comparte el código de sala con hasta 31 compañeros; el anfitrión cuenta entre los 32 jugadores.";
   }
 
   async function encodeDirectDescription(description) {
